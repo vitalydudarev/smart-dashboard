@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-// Out of kick-off order: Arsenal (featured) at home in the Premier League, a La Liga match without a
-// featured club, and a Bundesliga match, which is not shown.
+// Out of kick-off order: a Premier League match, a La Liga match, and a 2. Bundesliga match, which is
+// not shown.
 const fakeFixtures = `{"errors":[],"response":[
  {"fixture":{"id":3,"date":"2026-11-24T20:00:00+00:00","status":{"long":"Not Started","short":"NS","elapsed":null,"extra":null},"venue":{"name":"Emirates Stadium","city":"London"}},
   "league":{"id":39,"round":"Regular Season - 13"},
@@ -23,8 +23,8 @@ const fakeFixtures = `{"errors":[],"response":[
   "teams":{"home":{"id":530,"name":"Atletico Madrid","logo":"am.png"},"away":{"id":536,"name":"Sevilla","logo":"s.png"}},
   "goals":{"home":1,"away":0}},
  {"fixture":{"id":1,"date":"2026-11-24T17:30:00+00:00","status":{"long":"Not Started","short":"NS","elapsed":null,"extra":null},"venue":{"name":"Allianz Arena","city":"München"}},
-  "league":{"id":78,"round":"Regular Season - 12"},
-  "teams":{"home":{"id":157,"name":"Bayern München","logo":"b.png"},"away":{"id":165,"name":"Dortmund","logo":"d.png"}},
+  "league":{"id":79,"round":"Regular Season - 12"},
+  "teams":{"home":{"id":185,"name":"Hertha BSC","logo":"h.png"},"away":{"id":175,"name":"Hamburger SV","logo":"hsv.png"}},
   "goals":{"home":null,"away":null}}
 ]}`
 
@@ -88,9 +88,6 @@ func TestFootballMatchesKeepsShownLeaguesInKickoffOrder(t *testing.T) {
 	}
 	if len(body.Matches) != 2 || body.Matches[0].ID != 2 || body.Matches[1].ID != 3 {
 		t.Fatalf("matches %+v, want ids 2 then 3", body.Matches)
-	}
-	if body.Matches[0].Featured || !body.Matches[1].Featured {
-		t.Errorf("featured %v, %v; want only Arsenal's match", body.Matches[0].Featured, body.Matches[1].Featured)
 	}
 	if got := body.Matches[1].Venue; got != "Emirates Stadium, London" {
 		t.Errorf("venue %q", got)

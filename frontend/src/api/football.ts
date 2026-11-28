@@ -35,8 +35,6 @@ export interface FootballMatch {
   away: FootballSide
   /** Empty when unknown. */
   venue: string
-  /** Whether one of the dashboard's clubs plays. */
-  featured: boolean
 }
 
 export interface FootballMatches {

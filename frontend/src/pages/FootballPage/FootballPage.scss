@@ -41,6 +41,76 @@
   color: var(--app-warning);
 }
 
+.football-favorites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.football-favorites-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  font-size: var(--app-text-md);
+
+  svg {
+    color: var(--app-warning);
+    fill: currentcolor;
+  }
+}
+
+.football-favorites-hint {
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+}
+
+.football-favorites-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.football-favorite {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-surface);
+  font-size: var(--app-text-sm);
+}
+
+.football-favorite-name {
+  font-weight: 600;
+}
+
+.football-favorite-remove {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--app-fg-muted);
+  cursor: pointer;
+  transition:
+    background var(--app-transition),
+    color var(--app-transition);
+
+  &:hover {
+    background: var(--app-surface-sunken);
+    color: var(--app-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+  }
+}
+
 .football-leagues {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
@@ -66,7 +136,7 @@
   font-size: var(--app-text-lg);
 }
 
-// On a light tile: the Champions League and Premier League logos are dark and vanish on the dark theme.
+// On a light tile: some league logos (Champions League, Premier League) are dark and vanish on the dark theme.
 .football-league-logo {
   flex-shrink: 0;
   width: 28px;
@@ -113,7 +183,77 @@
 }
 
 @media (max-width: 720px) {
-  .football-leagues {
+  .football-favorites {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.football-favorites-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  font-size: var(--app-text-md);
+
+  svg {
+    color: var(--app-warning);
+    fill: currentcolor;
+  }
+}
+
+.football-favorites-hint {
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+}
+
+.football-favorites-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.football-favorite {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: 2px 4px 2px 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-surface);
+  font-size: var(--app-text-sm);
+}
+
+.football-favorite-name {
+  font-weight: 600;
+}
+
+.football-favorite-remove {
+  display: inline-flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--app-fg-muted);
+  cursor: pointer;
+  transition:
+    background var(--app-transition),
+    color var(--app-transition);
+
+  &:hover {
+    background: var(--app-surface-sunken);
+    color: var(--app-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+  }
+}
+
+.football-leagues {
     grid-template-columns: 1fr;
   }
 

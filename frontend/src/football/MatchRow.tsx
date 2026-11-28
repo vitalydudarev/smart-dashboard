@@ -1,13 +1,36 @@
+import { Star } from 'lucide-react'
 import type { FootballMatch, FootballSide } from '../api/football.ts'
 import { formatKickoffTime, formatMatchClock, formatMatchDay, matchPhase } from './useFootballMatches.ts'
 import './MatchRow.scss'
 
-function Team({ side }: { side: FootballSide }) {
-  return (
-    <span className="match-team">
+interface TeamProps {
+  side: FootballSide
+  favorite: boolean
+  /** When set, the team is a button that adds it to or removes it from the favorites. */
+  onToggleFavorite?: (side: FootballSide) => void
+}
+
+function Team({ side, favorite, onToggleFavorite }: TeamProps) {
+  const className = ['match-team', favorite && 'match-team--favorite'].filter(Boolean).join(' ')
+  const content = (
+    <>
       <img className="match-team-logo" src={side.logo} alt="" width={20} height={20} loading="lazy" />
       <span className="match-team-name">{side.name}</span>
-    </span>
+    </>
+  )
+  if (!onToggleFavorite) return <span className={className}>{content}</span>
+
+  return (
+    <button
+      type="button"
+      className={`${className} match-team--toggle`}
+      aria-pressed={favorite}
+      title={favorite ? `Remove ${side.name} from favorites` : `Add ${side.name} to favorites`}
+      onClick={() => onToggleFavorite(side)}
+    >
+      {content}
+      <Star className="match-team-star" size={14} aria-hidden="true" />
+    </button>
   )
 }
 
@@ -54,18 +77,23 @@ function MatchState({ match, showDay }: { match: FootballMatch; showDay: boolean
   )
 }
 
+interface MatchRowProps {
+  match: FootballMatch
+  showDay?: boolean
+  /** The favorite teams' ids; their names are emphasised. */
+  favoriteIds?: ReadonlySet<number>
+  /** When set, clicking a team adds it to or removes it from the favorites. */
+  onToggleFavorite?: (side: FootballSide) => void
+}
+
 /** One match: both teams stacked on the left, the score or kick-off on the right. */
-function MatchRow({ match, showDay = false }: { match: FootballMatch; showDay?: boolean }) {
+function MatchRow({ match, showDay = false, favoriteIds, onToggleFavorite }: MatchRowProps) {
   const live = matchPhase(match) === 'live'
   return (
-    <div
-      className={['match-row', match.featured && 'match-row--featured', live && 'match-row--live']
-        .filter(Boolean)
-        .join(' ')}
-    >
+    <div className={['match-row', live && 'match-row--live'].filter(Boolean).join(' ')}>
       <span className="match-teams">
-        <Team side={match.home} />
-        <Team side={match.away} />
+        <Team side={match.home} favorite={favoriteIds?.has(match.home.id) ?? false} onToggleFavorite={onToggleFavorite} />
+        <Team side={match.away} favorite={favoriteIds?.has(match.away.id) ?? false} onToggleFavorite={onToggleFavorite} />
       </span>
       <MatchState match={match} showDay={showDay} />
     </div>

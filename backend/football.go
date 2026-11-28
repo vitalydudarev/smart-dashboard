@@ -45,17 +45,9 @@ var footballLeagues = []footballLeague{
 	{ID: 39, Name: "Premier League", Country: "England", Logo: "https://media.api-sports.io/football/leagues/39.png"},
 	{ID: 140, Name: "La Liga", Country: "Spain", Logo: "https://media.api-sports.io/football/leagues/140.png"},
 	{ID: 135, Name: "Serie A", Country: "Italy", Logo: "https://media.api-sports.io/football/leagues/135.png"},
-}
-
-// The clubs whose matches are featured on the dashboard, by API-Football team id.
-var featuredTeams = map[int]string{
-	541: "Real Madrid",
-	42:  "Arsenal",
-	40:  "Liverpool",
-	50:  "Manchester City",
-	33:  "Manchester United",
-	505: "Inter",
-	489: "AC Milan",
+	{ID: 78, Name: "Bundesliga", Country: "Germany", Logo: "https://media.api-sports.io/football/leagues/78.png"},
+	{ID: 235, Name: "Premier League", Country: "Russia", Logo: "https://media.api-sports.io/football/leagues/235.png"},
+	{ID: 116, Name: "Premier League", Country: "Belarus", Logo: "https://media.api-sports.io/football/leagues/116.png"},
 }
 
 func isShownLeague(id int) bool {
@@ -162,8 +154,6 @@ type footballMatch struct {
 	Away footballSide `json:"away"`
 	// Empty when unknown.
 	Venue string `json:"venue"`
-	// Whether one of the featured clubs plays.
-	Featured bool `json:"featured"`
 }
 
 type footballSide struct {
@@ -193,9 +183,6 @@ func newFootballMatch(f apiFixture) footballMatch {
 			m.Venue += ", " + *f.Fixture.Venue.City
 		}
 	}
-	_, home := featuredTeams[m.Home.ID]
-	_, away := featuredTeams[m.Away.ID]
-	m.Featured = home || away
 	return m
 }
 

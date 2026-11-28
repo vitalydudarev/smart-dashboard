@@ -33,8 +33,56 @@
   white-space: nowrap;
 }
 
-.match-row--featured .match-team-name {
+.match-team--favorite .match-team-name {
   font-weight: 600;
+}
+
+// On the football page a team is a button that stars it.
+.match-team--toggle {
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--app-transition);
+
+  &:hover {
+    background: var(--app-surface-sunken);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-accent);
+    outline-offset: 1px;
+  }
+}
+
+.match-team-star {
+  flex-shrink: 0;
+  color: var(--app-fg-muted);
+  opacity: 0;
+  transition: opacity var(--app-transition);
+
+  .match-team--toggle:hover &,
+  .match-team--toggle:focus-visible & {
+    opacity: 1;
+  }
+
+  .match-team--favorite & {
+    color: var(--app-warning);
+    fill: currentcolor;
+    opacity: 1;
+  }
+}
+
+// No hover on touch screens: show the outline star so a team can be found to tap.
+@media (hover: none) {
+  .match-team-star {
+    opacity: 0.5;
+  }
 }
 
 .match-state {
