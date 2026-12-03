@@ -59,9 +59,11 @@ nearest station. When a station fails or reports no temperature, the next neares
 if none answers the API returns `502` and the widget shows `—` with a warning. The widget asks the
 browser for the viewer's location (falling back to Minsk) and refreshes every 5 minutes. Clicking it
 opens `/weather`, which lists every station nearest first, with a search box; each row loads its
-weather when it scrolls into view. Observations are cached for 5 minutes. A panel beside the list shows the
-forecast for the selected row (the first one until another is clicked); forecasts are never cached. Below the forecast are the latest radar map
-and satellite image; clicking one opens it full size. Their image lists are never cached either.
+weather when it scrolls into view. Observations are cached for 5 minutes. The forecast for the selected
+row (the first one until another is clicked) sits beside the list, which then takes its height;
+forecasts are never cached. Under both is a grid of the latest maps — radar, satellite, current weather,
+snow cover and precipitation — each opening full size when clicked. Their image lists are never cached
+either.
 
 Football comes from API-Football's free plan, which allows 100 requests a day and only answers for
 dates from yesterday to tomorrow. Each refresh asks for every fixture on today and tomorrow (two

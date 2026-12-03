@@ -1,10 +1,20 @@
-// The page fills the window under the navbar, so the station list scrolls inside it instead of
-// the page growing with every station. On a window too short for that, the page scrolls as usual.
+// The page grows with its content: the list, forecast and map row under them. Only on narrow
+// screens does it fill the window, so the station list scrolls inside it instead of the page
+// growing with every station.
 .weather-page {
+  // One forecast/map-image column: the width is shared by the forecast panel, the view switcher
+  // above it and the four image columns, so all of them line up.
+  --weather-column-width: calc((100% - 3 * var(--app-space-4)) / 4);
+
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
   max-width: 1280px;
+}
+
+// The map has no natural height, so on its view the page fills the window and the map takes
+// whatever the header leaves.
+.weather-page--map {
   height: calc(100dvh - var(--app-header-height) - 1px - 2 * var(--app-space-5));
   min-height: 420px;
 }
@@ -80,25 +90,66 @@
   pointer-events: none;
 }
 
+// Wide enough for the switcher to keep the forecast's width (its labels would wrap below this):
+// the title stays left, and the search sits just left of the switcher, which sits right above the
+// forecast column.
+@media (min-width: 1000px) {
+  .weather-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto var(--weather-column-width);
+    align-items: center;
+  }
+
+  .weather-header-title {
+    grid-column: 1;
+  }
+
+  // The two controls take their places directly in the header's grid.
+  .weather-header-controls {
+    display: contents;
+  }
+
+  .weather-search {
+    grid-column: 2;
+  }
+
+  .weather-header-controls .segmented {
+    grid-column: 3;
+  }
+
+  .weather-header-controls .segment {
+    flex: 1;
+  }
+}
+
 .weather-message {
   color: var(--app-fg-muted);
 }
 
+// The list and the forecast share the first row, the list taking the forecast's height; the map
+// thumbnails span both columns underneath them. The forecast column is exactly one image card
+// wide, so it lines up with the last thumbnail column above the map row.
 .weather-content {
   display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  grid-template-rows: minmax(0, 1fr);
-  align-items: start;
+  grid-template-areas:
+    'stations forecast'
+    'images images';
+  grid-template-columns: minmax(0, 1fr) var(--weather-column-width);
+  grid-template-rows: auto auto;
   gap: var(--app-space-4);
   min-height: 0;
 }
 
-// Scrolls within the space the page leaves it; a short (filtered) list stays short.
+// Scrolls within the height the forecast gives the row; a short (filtered) list still fills it.
 .weather-stations {
+  grid-area: stations;
   display: flex;
   flex-direction: column;
-  max-height: 100%;
+  // The forecast, not the stations, sets the row's height: containment keeps the list's own
+  // content from making it taller, so the list fills the row and scrolls inside it.
+  contain: size;
+  min-width: 0;
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
@@ -236,18 +287,29 @@
   color: var(--app-warning);
 }
 
-// The forecast and maps are taller than most windows, so they scroll on their own beside the list.
-.weather-sidebar {
-  display: flex;
-  flex-direction: column;
+// The forecast beside the list and the maps under both columns.
+.weather-content > .weather-forecast {
+  grid-area: forecast;
+  // Keeps the list from collapsing while the forecast loads, or for a station without one.
+  min-height: 360px;
+}
+
+// Four map thumbnails per row, under the list and the forecast; each opens full size when clicked.
+.weather-images {
+  grid-area: images;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--app-space-4);
   min-width: 0;
-  max-height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  // Room for the panels' shadows, which the scroll box would otherwise clip.
-  margin: calc(-1 * var(--app-space-1));
-  padding: var(--app-space-1);
+}
+
+.weather-images .weather-image h2 {
+  font-size: var(--app-text-sm);
+}
+
+.weather-images .weather-image-link img {
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
 }
 
 .weather-forecast,
@@ -424,6 +486,7 @@
 
 .weather-forecast-day {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-3);
@@ -472,34 +535,36 @@
 }
 
 @media (max-width: 860px) {
+  // Here the page fills the window again, so the list scrolls inside it.
+  .weather-page {
+    height: calc(100dvh - var(--app-header-height) - 1px - 2 * var(--app-space-5));
+    min-height: 420px;
+  }
+
   // Thumbnails on top, the list taking the rest of the height.
   .weather-content {
+    flex: 1;
+    grid-template-areas:
+      'images'
+      'stations';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
 
   // The forecast opens under the selected row instead, so only the images are left here: one row
   // of thumbnails above the list, each opening full size when tapped.
-  .weather-sidebar {
-    display: grid;
+  .weather-images {
     grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
     gap: var(--app-space-3);
-    order: -1;
-    overflow: visible;
   }
 
   .weather-image {
     gap: var(--app-space-2);
     padding: var(--app-space-3);
-
-    h2 {
-      font-size: var(--app-text-sm);
-    }
   }
 
-  .weather-image-link img {
+  .weather-images .weather-image-link img {
     aspect-ratio: 1;
-    object-fit: contain;
   }
 
   // Attached to the row above it, sharing its accent bar.

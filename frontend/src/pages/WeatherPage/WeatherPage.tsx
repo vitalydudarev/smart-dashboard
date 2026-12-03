@@ -467,14 +467,14 @@ function WeatherPage() {
   }
 
   return (
-    <div className="weather-page">
+    <div className={view === 'map' ? 'weather-page weather-page--map' : 'weather-page'}>
       <Link className="weather-back" to="/">
         <ArrowLeft size={16} aria-hidden="true" />
         Dashboard
       </Link>
 
       <header className="weather-header">
-        <div>
+        <div className="weather-header-title">
           <h1>Weather</h1>
           {view === 'map' ? (
             <p className="weather-subtitle">The latest temperature at every station in Belarus</p>
@@ -489,6 +489,19 @@ function WeatherPage() {
           )}
         </div>
         <div className="weather-header-controls">
+          {view === 'stations' && (
+            <label className="weather-search">
+              <Search className="weather-search-icon" size={16} aria-hidden="true" />
+              <span className="app-visually-hidden">Find a location</span>
+              <input
+                type="search"
+                placeholder="Find a location"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+                disabled={state.status !== 'loaded'}
+              />
+            </label>
+          )}
           <div className="segmented" role="group" aria-label="Weather view">
             {(
               [
@@ -507,19 +520,6 @@ function WeatherPage() {
               </button>
             ))}
           </div>
-          {view === 'stations' && (
-            <label className="weather-search">
-              <Search className="weather-search-icon" size={16} aria-hidden="true" />
-              <span className="app-visually-hidden">Find a location</span>
-              <input
-                type="search"
-                placeholder="Find a location"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                disabled={state.status !== 'loaded'}
-              />
-            </label>
-          )}
         </div>
       </header>
 
@@ -553,9 +553,9 @@ function WeatherPage() {
                 />
               ))}
             </ul>
-            <div className="weather-sidebar">
-              {/* Keyed by station so each selection starts from a fresh "loading" state. */}
-              {!narrow && <ForecastPanel key={selected.id} station={selected} />}
+            {/* Keyed by station so each selection starts from a fresh "loading" state. */}
+            {!narrow && <ForecastPanel key={selected.id} station={selected} />}
+            <div className="weather-images">
               <WeatherImagePanel title="Radar" load={fetchRadarImage} />
               <WeatherImagePanel title="Satellite" load={fetchSatelliteImage} />
               <WeatherImagePanel title="Current weather map" load={currentWeatherMapImage} />
