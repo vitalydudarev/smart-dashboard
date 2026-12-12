@@ -20,6 +20,8 @@ type server struct {
 	weather *weatherService
 	// Serves /api/football; nil leaves football unavailable.
 	football *footballService
+	// Serves /api/bus; nil leaves the bus schedule unavailable.
+	bus *busService
 }
 
 func newServer(providers ...rateProvider) *server {
@@ -42,6 +44,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/weather/precipitation/belarus", s.handleWeatherImage(staticMap("RB_PRC_SYN")))
 	mux.HandleFunc("GET /api/weather/precipitation/region", s.handleWeatherImage(staticMap("RB_PRC")))
 	mux.HandleFunc("GET /api/football/matches", s.handleFootballMatches)
+	mux.HandleFunc("GET /api/bus/schedule", s.handleBusSchedule)
 	return mux
 }
 
@@ -387,6 +390,38 @@ func (s *server) handleFootballMatches(w http.ResponseWriter, r *http.Request) {
 		To:        snapshot.To,
 		UpdatedAt: snapshot.FetchedAt,
 		Source:    footballSource,
+	})
+}
+
+type busScheduleResponse struct {
+	// Every departure on the board, soonest first. Routes that dropped off the board in the past hour
+	// are included and marked past.
+	Departures []busDeparture `json:"departures"`
+	// When the board was fetched from Minsktrans.
+	UpdatedAt time.Time `json:"updatedAt"`
+	Source    Source    `json:"source"`
+}
+
+// GET /api/bus/schedule: today's departures from the Minsk bus station, refreshed at most every 30
+// minutes.
+func (s *server) handleBusSchedule(w http.ResponseWriter, r *http.Request) {
+	if s.bus == nil {
+		writeError(w, http.StatusServiceUnavailable, "bus schedule is not configured")
+		return
+	}
+
+	board, err := s.bus.schedule(r.Context())
+	if err != nil {
+		log.Printf("%s: %v", busSource.ID, err)
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s is unavailable", busSource.Name))
+		return
+	}
+	// The board changes during the day; the backend caches it, so always ask the backend.
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, busScheduleResponse{
+		Departures: board.Departures,
+		UpdatedAt:  board.FetchedAt,
+		Source:     s.bus.source(),
 	})
 }
 

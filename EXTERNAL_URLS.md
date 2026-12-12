@@ -49,6 +49,14 @@ Requests carry the key from `API_FOOTBALL_KEY` in the `x-apisports-key` header.
 | --- | --- | --- | --- |
 | `https://v3.football.api-sports.io/fixtures` | `date` | `fixturesOn` | `GET /api/football/matches` |
 
+## Minsktrans (bus schedule)
+
+Base URL: `https://minsktrans.by` — `busBaseURL` in [backend/bus.go](backend/bus.go)
+
+| Upstream URL | Query parameters | Client method | Used by |
+| --- | --- | --- | --- |
+| `https://minsktrans.by/tablo/minsktrans.html` | — | `departures` | `GET /api/bus/schedule` |
+
 ## Frontend (loaded directly by the browser)
 
 | URL | Purpose | Where |

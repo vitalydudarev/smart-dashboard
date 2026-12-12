@@ -26,6 +26,7 @@ func main() {
 		&mockProvider{store: newRateStore(historyStart, today())},
 	)
 	srv.weather = newWeatherService(newPogodaClient(pogodaBaseURL))
+	srv.bus = newBusService(newBusClient(busBaseURL))
 	if key := os.Getenv("API_FOOTBALL_KEY"); key != "" {
 		srv.football = newFootballService(newFootballClient(footballBaseURL, key), defaultFootballCachePath())
 	} else {

@@ -49,6 +49,9 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
 - `GET /api/football/matches` – today's and tomorrow's (UTC) Champions League, Premier League,
   La Liga, Serie A, Bundesliga, Russian Premier League and Belarusian Premier League matches from
   [API-Football](https://www.api-football.com/documentation-v3) (`503` without a key)
+- `GET /api/bus/schedule` – today's departures from the Minsk bus station, with route, time, tickets
+  left and platform, including routes that left in the past hour and are kept for the bus page, from
+  the [Minsktrans board](https://minsktrans.by/tablo/minsktrans.html)
 
 NBRB requests time out after 5 seconds; the API then answers `502` and the frontend shows `—`. The
 NBRB currency list is cached for a day and every fetched daily rate for the life of the process, so a
@@ -74,3 +77,12 @@ dashboard widget lists the favorite teams' live and upcoming matches, live ones 
 `/football` with every match by league and day. Clicking a team there adds it to or removes it from
 the favorites, which are kept in the browser's localStorage and listed at the top of the page. Both load on page load and every hour; scores and
 minutes are as of the last refresh.
+
+The bus board is Minsktrans's HTML timetable for the Minsk bus station. The backend parses its table
+and caches it for 30 minutes; after a failed refresh it keeps serving the previous board and leaves the
+source alone for 30 seconds. Routes that drop off the board are retained for an hour after their
+departure and marked as past. The widget lists only the next four upcoming international departures —
+the routes the board shows without a number, except the few local or unknown routes that also lack one
+— in Minsk time, refreshing every 30 minutes. Clicking it opens `/bus` filtered to the same
+international routes; the switch there shows either those or the whole day's board, including the
+retained past routes in a muted color. The next four departures are marked and earlier ones dimmed.
