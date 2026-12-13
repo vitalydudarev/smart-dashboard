@@ -34,16 +34,31 @@ export function upcomingDepartures(departures: BusDeparture[], now: Date): BusDe
   return departures.filter((departure) => !departure.past && Date.parse(departure.departsAt) > instant)
 }
 
-// A few local or unknown routes are listed without a number too, so they do not count as international.
-const routesWithoutNumberButLocal = new Set([
+// Domestic and local routes are listed without a number too, so they do not count as international.
+const routesWithoutNumberButDomestic = new Set([
   'МИНСК АВ-ПЕТРИЛОВИЧИ',
   'МИНСК АВ-КОРМА АС',
   'МИНСК АВ-ТУРИСТИЧЕСКИЙ АВТ',
+  'МИНСК АВ-УШАЧИ АС',
+  'МИНСК АВ-БЕЛАЯ РУСЬ САН',
+  'МИНСК АВ-УГЛЫ',
+  'МИНСК АВ-ПОСТАВЫ АВ',
+  'МИНСК АВ-ДРОГИЧИН АС',
+  'МИНСК АВ-ГРОДНО АВ',
+  'МИНСК АВ-ЛОЕВ АС',
+  'МИНСК АВ-БРАСЛАВ АС',
+  'МИНСК АВ-ЧЕЧЕРСК АС',
+  'МИНСК АВ-РОДНИКИ',
+  'МИНСК АВ-МОГИЛЕВ АВ',
+  'МИНСК АВ-ЛИДА АВ',
+  'МИНСК АВ-НАРОЧЬ К.П.',
+  'МИНСК АВ-ГЛУБОКОЕ АС',
+  'МИНСК АВ-ВИТЕБСК АВ',
 ])
 
-/** International routes are the ones the board lists without a route number, apart from the local ones. */
+/** International routes are the ones the board lists without a route number, apart from the domestic ones. */
 export function isInternational(departure: BusDeparture): boolean {
-  return departure.number === '' && !routesWithoutNumberButLocal.has(departure.route)
+  return departure.number === '' && !routesWithoutNumberButDomestic.has(departure.route)
 }
 
 /** The schedule, loaded when the component mounts (so on every page load) and again every 30 minutes. */
