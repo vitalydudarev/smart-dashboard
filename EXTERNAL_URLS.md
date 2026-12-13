@@ -62,9 +62,11 @@ Base URL: `https://minsktrans.by` — `busBaseURL` in [backend/bus.go](backend/b
 | URL | Purpose | Where |
 | --- | --- | --- |
 | `https://pogoda.by/files/maps/static/fact/RB_TNOW.png` | Static current-weather map of Belarus | [frontend/src/api/weather.ts](frontend/src/api/weather.ts) |
-| `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Leaflet map tiles | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
+| `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Leaflet map tiles, light theme | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
+| `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}` | Leaflet map tiles, dark theme | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
+| `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}` | Map place labels, dark theme | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
 | `https://media.api-sports.io/football/{leagues,teams}/{id}.png` | League and team logos (URLs come from API-Football) | [frontend/src/football/MatchRow.tsx](frontend/src/football/MatchRow.tsx), [frontend/src/pages/FootballPage/FootballPage.tsx](frontend/src/pages/FootballPage/FootballPage.tsx) |
-| `https://www.openstreetmap.org/copyright` | Map attribution link | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
+| `https://www.openstreetmap.org/copyright`, `https://www.esri.com/` | Map attribution links | [frontend/src/pages/WeatherPage/WeatherMap.tsx](frontend/src/pages/WeatherPage/WeatherMap.tsx) |
 
 ## Local development
 

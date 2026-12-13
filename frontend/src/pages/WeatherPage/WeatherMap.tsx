@@ -2,8 +2,35 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState } from 'react'
 import { type WeatherMap as WeatherMapData, type WeatherMapStation, fetchWeatherMap } from '../../api/weather.ts'
+import { type ResolvedTheme, useResolvedTheme } from '../../theme/useThemePreference.ts'
 import { formatDateTime, formatHumidity, formatSignedTemperature } from '../../utils/format.ts'
 import './WeatherMap.scss'
+
+/** The existing light map, plus Esri's dark canvas basemap with its label overlay. */
+const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+
+const DARK_TILE_URLS = {
+  base: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+  reference:
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+} as const
+
+const DARK_TILE_ATTRIBUTION =
+  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> — Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, and the GIS user community'
+
+/** The light and dark basemaps, grouped so a theme change replaces every layer at once. */
+function basemap(theme: ResolvedTheme): L.LayerGroup {
+  if (theme === 'light') {
+    return L.layerGroup([
+      L.tileLayer(OSM_TILE_URL, { maxZoom: 19, attribution: OSM_ATTRIBUTION }),
+    ])
+  }
+  return L.layerGroup([
+    L.tileLayer(DARK_TILE_URLS.base, { maxZoom: 19, zIndex: 1, attribution: DARK_TILE_ATTRIBUTION }),
+    L.tileLayer(DARK_TILE_URLS.reference, { maxZoom: 19, zIndex: 2 }),
+  ])
+}
 
 /** Space between the outermost stations and the map's edges: about half a temperature badge. */
 const MAP_PADDING = 144
@@ -140,6 +167,15 @@ function followWheelZoom(map: L.Map, element: HTMLElement): () => void {
 function WeatherMap() {
   const [state, setState] = useState<MapState>({ status: 'loading' })
   const container = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<L.Map | null>(null)
+  const tiles = useRef<L.LayerGroup | null>(null)
+  const theme = useResolvedTheme()
+  // The map effect reads the latest theme without re-creating the map when it changes.
+  const themeRef = useRef(theme)
+  const tileTheme = useRef(theme)
+  useEffect(() => {
+    themeRef.current = theme
+  }, [theme])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -161,11 +197,10 @@ function WeatherMap() {
     // Leaflet's own wheel zoom debounces and animates each tiny trackpad delta, which makes pinching
     // crawl; it is replaced by followWheelZoom below.
     const map = L.map(container.current, { zoomSnap: 0, zoomDelta: 0.5, scrollWheelZoom: false })
+    mapRef.current = map
     const stopWheelZoom = followWheelZoom(map, container.current)
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map)
+    tiles.current = basemap(themeRef.current).addTo(map)
+    tileTheme.current = themeRef.current
 
     // Stations with a reading are drawn last, on top of the grey dots.
     const ordered = [...stations].sort((a, b) => Number(a.temperature != null) - Number(b.temperature != null))
@@ -198,11 +233,25 @@ function WeatherMap() {
     })
     resize.observe(container.current)
     return () => {
+      mapRef.current = null
+      tiles.current = null
       resize.disconnect()
       stopWheelZoom()
       map.remove()
     }
   }, [stations])
+
+  // Swap the whole basemap group so the dark style replaces the light one without touching the
+  // map's position or zoom. setUrl would redraw at the map's fractional fit zoom and request bad tiles.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || tileTheme.current === theme) return
+
+    const previous = tiles.current
+    tiles.current = basemap(theme).addTo(map)
+    tileTheme.current = theme
+    if (previous) map.removeLayer(previous)
+  }, [theme])
 
   if (state.status === 'loading') return <p className="weather-message">Loading stations…</p>
   if (state.status === 'error') {
