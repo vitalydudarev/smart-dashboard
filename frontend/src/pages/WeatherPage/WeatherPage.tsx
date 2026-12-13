@@ -499,11 +499,12 @@ function WeatherImagePanel({
   )
 }
 
-/** The weather at every Belhydromet station, nearest to the viewer first. */
+/** The weather at every Belhydromet station, the favorite first and the rest nearest first. */
 function WeatherPage() {
   const [state, setState] = useState<StationsState>({ status: 'locating' })
   const [filter, setFilter] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [defaultId] = useDefaultStation()
   // Kept on the page, so picking another station does not send the forecast back to its list.
   const [forecastView, setForecastView] = useState<ForecastView>('list')
   // On narrow screens the forecast opens under the selected row, which can be closed again.
@@ -547,7 +548,7 @@ function WeatherPage() {
   }, [])
 
   const query = filter.trim().toLocaleLowerCase()
-  const stations =
+  const matching =
     state.status === 'loaded'
       ? state.result.stations.filter(
           (station) =>
@@ -556,6 +557,18 @@ function WeatherPage() {
             station.country.toLocaleLowerCase().includes(query),
         )
       : []
+  // The station starred on this page or in the widget comes first; the rest keep their distance order.
+  const favorite =
+    defaultId != null && state.status === 'loaded'
+      ? state.result.stations.find((station) => station.id === defaultId)
+      : undefined
+  const stations = favorite
+    ? [
+        ...matching.filter((station) => station.id === favorite.id),
+        ...matching.filter((station) => station.id !== favorite.id),
+      ]
+    : matching
+  const favoriteFirst = favorite != null && stations[0]?.id === favorite.id
   // The first row until the viewer picks one, or when the filter hides the one they picked.
   const selected = stations.find((station) => station.id === selectedId) ?? stations[0]
   const expanded = !narrow || !collapsed
@@ -584,9 +597,11 @@ function WeatherPage() {
           ) : (
             (state.status === 'loading' || state.status === 'loaded') && (
               <p className="weather-subtitle">
-                {state.located
-                  ? 'Stations sorted by distance from you'
-                  : 'Your location is unavailable, so stations are sorted by distance from Minsk'}
+                {favoriteFirst
+                  ? 'Your favorite station first, then the rest by distance'
+                  : state.located
+                    ? 'Stations sorted by distance from you'
+                    : 'Your location is unavailable, so stations are sorted by distance from Minsk'}
               </p>
             )
           )}
@@ -639,7 +654,10 @@ function WeatherPage() {
       ) : (
         <>
           <div className="weather-content">
-            <ul className="weather-stations" aria-label="Weather stations, nearest first">
+            <ul
+              className="weather-stations"
+              aria-label={favoriteFirst ? 'Weather stations, favorite first' : 'Weather stations, nearest first'}
+            >
               {stations.map((station) => (
                 <StationRow
                   key={station.id}
