@@ -64,6 +64,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.weather-chart-axis-time {
+  fill: var(--app-fg-subtle);
+}
+
 .weather-chart-band {
   fill: var(--app-accent-soft);
 }

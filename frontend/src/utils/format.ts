@@ -15,9 +15,17 @@ const weekdayDate = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'n
 /** A date-only string as "Sun 8 Nov". */
 export const formatWeekdayDate = (date: string) => weekdayDate.format(new Date(date))
 
-const instantWeekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' })
-/** An ISO instant's weekday in the viewer's zone, e.g. "Sun". */
-export const formatInstantWeekday = (iso: string) => instantWeekday.format(new Date(iso))
+const instantWeekdayDate = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+})
+/** An ISO instant's date in the viewer's zone, e.g. "Sun 8 Nov". */
+export const formatInstantWeekdayDate = (iso: string) => instantWeekdayDate.format(new Date(iso))
+
+const instantTime = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
+/** An ISO instant's time in the viewer's zone, e.g. "15:00". */
+export const formatInstantTime = (iso: string) => instantTime.format(new Date(iso))
 
 // Five significant digits reads naturally across magnitudes: 1.0842, 163.27, 0.0066716.
 const rate = new Intl.NumberFormat('en-GB', { minimumSignificantDigits: 5, maximumSignificantDigits: 5 })

@@ -1,10 +1,10 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { ForecastRecord } from '../../api/weather.ts'
 import { valueTicks } from '../../utils/chart.ts'
-import { formatDateTime, formatInstantWeekday, formatTemperature } from '../../utils/format.ts'
+import { formatDateTime, formatInstantTime, formatInstantWeekdayDate, formatTemperature } from '../../utils/format.ts'
 import './WeatherForecastChart.scss'
 
-const margin = { top: 20, right: 16, bottom: 26, left: 38 }
+const margin = { top: 20, right: 16, bottom: 42, left: 38 }
 const minHeight = 220
 const tooltipWidth = 164
 
@@ -82,7 +82,8 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
         `L${x(times[i]).toFixed(1)},${y(from.tempMin).toFixed(1)} Z`
     }
 
-    // One label at the first record of each day, skipping days where the labels would collide.
+    // Date labels at the first record of each day, and time labels under each record; both skip
+    // ticks where the labels would collide.
     const dayTicks: { time: number; label: string }[] = []
     let lastDay = ''
     records.forEach((record, index) => {
@@ -90,11 +91,19 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
       const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`
       if (day === lastDay) return
       lastDay = day
-      dayTicks.push({ time: times[index], label: formatInstantWeekday(record.date) })
+      dayTicks.push({ time: times[index], label: formatInstantWeekdayDate(record.date) })
     })
-    const maxTicks = Math.max(2, Math.floor(plotWidth / 34))
-    const stride = Math.max(1, Math.ceil(dayTicks.length / maxTicks))
-    const xTicks = dayTicks.filter((_, index) => index % stride === 0)
+    const dateStride = Math.max(1, Math.ceil(dayTicks.length / Math.max(2, Math.floor(plotWidth / 66))))
+    const dateTicks = dayTicks.filter((_, index) => index % dateStride === 0)
+
+    const timeTicks = records.map((record, index) => ({
+      time: times[index],
+      label: formatInstantTime(record.date),
+    }))
+    // An odd stride keeps both times of day rather than repeating whichever one even ticks land on.
+    let timeStride = Math.max(1, Math.ceil(timeTicks.length / Math.max(2, Math.floor(plotWidth / 38))))
+    if (timeStride % 2 === 0) timeStride++
+    const shownTimeTicks = timeTicks.filter((_, index) => index % timeStride === 0)
 
     // The record nearest a pointer offset, for the crosshair.
     const nearest = (offset: number) => {
@@ -113,7 +122,8 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
       x,
       y,
       yTicks,
-      xTicks,
+      dateTicks,
+      timeTicks: shownTimeTicks,
       nearest,
       maxPath: linePath('tempMax'),
       minPath: linePath('tempMin'),
@@ -202,12 +212,24 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
               </g>
             ))}
 
-            {chart.xTicks.map((tick) => (
+            {chart.dateTicks.map((tick) => (
               <text
-                key={tick.time}
+                key={`date-${tick.time}`}
                 className="weather-chart-axis-label"
                 x={chart.x(tick.time)}
-                y={chart.baseline + 18}
+                y={chart.baseline + 16}
+                textAnchor="middle"
+              >
+                {tick.label}
+              </text>
+            ))}
+
+            {chart.timeTicks.map((tick) => (
+              <text
+                key={`time-${tick.time}`}
+                className="weather-chart-axis-label weather-chart-axis-time"
+                x={chart.x(tick.time)}
+                y={chart.baseline + 30}
                 textAnchor="middle"
               >
                 {tick.label}
