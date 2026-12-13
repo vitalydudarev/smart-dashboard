@@ -64,6 +64,10 @@
   --app-warning: #b45309;
   --app-warning-soft: #fffbeb;
 
+  /* Forecast chart series */
+  --app-chart-high: #ea580c;
+  --app-chart-low: #0284c7;
+
   --app-focus-ring: 0 0 0 2px var(--app-surface), 0 0 0 4px var(--app-accent);
 
   --app-shadow-sm: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
@@ -100,6 +104,9 @@
   --app-danger-soft: #2a1214;
   --app-warning: #fbbf24;
   --app-warning-soft: #2a1f06;
+
+  --app-chart-high: #fb923c;
+  --app-chart-low: #38bdf8;
 
   --app-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --app-shadow: 0 2px 6px rgb(0 0 0 / 45%);

@@ -454,12 +454,32 @@
 
 .weather-forecast-header {
   display: flex;
-  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-2);
   min-width: 0;
 
   h2 {
     font-size: var(--app-text-md);
     font-weight: 600;
+  }
+}
+
+.weather-forecast-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+// Compact enough to sit beside the title in the forecast column.
+.weather-forecast-view {
+  flex: none;
+
+  .segment {
+    min-width: 0;
+    height: 26px;
+    padding: 0 var(--app-space-2);
+    font-size: var(--app-text-sm);
   }
 }
 
@@ -576,7 +596,13 @@
     background: var(--app-accent-soft);
     box-shadow: inset 3px 0 0 var(--app-accent);
 
+    // The selected row already names the place, so only the view switcher stays in the header.
     .weather-forecast-header {
+      justify-content: flex-end;
+      padding: var(--app-space-2) 0;
+    }
+
+    .weather-forecast-heading {
       display: none;
     }
 

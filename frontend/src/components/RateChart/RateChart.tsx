@@ -1,44 +1,12 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { RatePoint } from '../../api/rates.ts'
+import { type Tick, valueTicks } from '../../utils/chart.ts'
 import { formatDate, formatDayMonth, formatMonthYear, formatRate, formatYear } from '../../utils/format.ts'
 import './RateChart.scss'
 
 const margin = { top: 16, right: 16, bottom: 32, left: 60 }
 const dayMs = 86_400_000
 const tooltipWidth = 140
-
-interface Tick {
-  value: number
-  label: string
-}
-
-/** Rounds a raw tick step to 1, 2 or 5 times a power of ten. */
-function niceStep(raw: number): number {
-  const magnitude = 10 ** Math.floor(Math.log10(raw))
-  const residual = raw / magnitude
-  return (residual > 5 ? 10 : residual > 2 ? 5 : residual > 1 ? 2 : 1) * magnitude
-}
-
-function valueTicks(min: number, max: number, count: number): { ticks: Tick[]; low: number; high: number } {
-  if (min === max) {
-    const pad = Math.abs(min) * 0.01 || 1
-    min -= pad
-    max += pad
-  }
-
-  const step = niceStep((max - min) / count)
-  const low = Math.floor(min / step) * step
-  const high = Math.ceil(max / step) * step
-  const decimals = Math.max(0, -Math.floor(Math.log10(step)))
-
-  const ticks: Tick[] = []
-  for (let i = 0; low + i * step <= high + step / 2; i++) {
-    const value = low + i * step
-    ticks.push({ value, label: value.toFixed(decimals) })
-  }
-
-  return { ticks, low, high }
-}
 
 /** Calendar-aligned date ticks: days for short spans, month starts for medium, year starts for long. */
 function timeTicks(start: number, end: number, maxTicks: number): Tick[] {

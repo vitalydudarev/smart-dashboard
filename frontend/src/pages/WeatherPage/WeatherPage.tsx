@@ -28,6 +28,7 @@ import {
 } from '../../utils/format.ts'
 import { currentPosition } from '../../utils/geolocation.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
+import WeatherForecastChart from './WeatherForecastChart.tsx'
 import WeatherMap from './WeatherMap.tsx'
 import './WeatherPage.scss'
 
@@ -49,6 +50,9 @@ type ForecastState =
   | { status: 'missing' }
   | { status: 'error' }
   | { status: 'loaded'; forecast: StationForecast }
+
+/** Whether the forecast panel shows the days as rows or as a temperature chart. */
+type ForecastView = 'list' | 'chart'
 
 type ImageState =
   | { status: 'loading' }
@@ -217,7 +221,17 @@ function StationRow({
 }
 
 /** The selected station's forecast by day, fetched afresh each time it mounts (no caching). */
-function ForecastPanel({ station, inline = false }: { station: WeatherLocation; inline?: boolean }) {
+function ForecastPanel({
+  station,
+  inline = false,
+  view,
+  onViewChange,
+}: {
+  station: WeatherLocation
+  inline?: boolean
+  view: ForecastView
+  onViewChange: (view: ForecastView) => void
+}) {
   const [state, setState] = useState<ForecastState>({ status: 'loading' })
 
   useEffect(() => {
@@ -245,10 +259,30 @@ function ForecastPanel({ station, inline = false }: { station: WeatherLocation; 
       aria-busy={state.status === 'loading'}
     >
       <header className="weather-forecast-header">
-        <h2>Forecast</h2>
-        <span className="weather-forecast-place">
-          {station.name}, {station.country}
-        </span>
+        <div className="weather-forecast-heading">
+          <h2>Forecast</h2>
+          <span className="weather-forecast-place">
+            {station.name}, {station.country}
+          </span>
+        </div>
+        <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
+          {(
+            [
+              ['list', 'List'],
+              ['chart', 'Chart'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={value === view ? 'segment segment--selected' : 'segment'}
+              aria-pressed={value === view}
+              onClick={() => onViewChange(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
 
       {state.status === 'loading' ? (
@@ -259,6 +293,8 @@ function ForecastPanel({ station, inline = false }: { station: WeatherLocation; 
         <p className="weather-forecast-message weather-station-warning" role="alert">
           Forecast is unavailable
         </p>
+      ) : view === 'chart' ? (
+        <WeatherForecastChart days={state.forecast.days} />
       ) : (
         <ol className="weather-forecast-days">
           {state.forecast.days.map((day) => (
@@ -426,6 +462,8 @@ function WeatherPage() {
   const [state, setState] = useState<StationsState>({ status: 'locating' })
   const [filter, setFilter] = useState('')
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  // Kept on the page, so picking another station does not send the forecast back to its list.
+  const [forecastView, setForecastView] = useState<ForecastView>('list')
   // On narrow screens the forecast opens under the selected row, which can be closed again.
   const narrow = useMediaQuery(NARROW_QUERY)
   const [collapsed, setCollapsed] = useState(false)
@@ -571,13 +609,28 @@ function WeatherPage() {
                   forecast={
                     narrow &&
                     expanded &&
-                    station.id === selected.id && <ForecastPanel key={selected.id} station={selected} inline />
+                    station.id === selected.id && (
+                      <ForecastPanel
+                        key={selected.id}
+                        station={selected}
+                        inline
+                        view={forecastView}
+                        onViewChange={setForecastView}
+                      />
+                    )
                   }
                 />
               ))}
             </ul>
             {/* Keyed by station so each selection starts from a fresh "loading" state. */}
-            {!narrow && <ForecastPanel key={selected.id} station={selected} />}
+            {!narrow && (
+              <ForecastPanel
+                key={selected.id}
+                station={selected}
+                view={forecastView}
+                onViewChange={setForecastView}
+              />
+            )}
             <div className="weather-images">
               <WeatherImagePanel title="Radar" load={fetchRadarImage} />
               <WeatherImagePanel title="Satellite" load={fetchSatelliteImage} />

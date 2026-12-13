@@ -15,6 +15,10 @@ const weekdayDate = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'n
 /** A date-only string as "Sun 8 Nov". */
 export const formatWeekdayDate = (date: string) => weekdayDate.format(new Date(date))
 
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' })
+/** A date-only string as "Sun", for tight axes. */
+export const formatWeekday = (date: string) => weekday.format(new Date(date))
+
 // Five significant digits reads naturally across magnitudes: 1.0842, 163.27, 0.0066716.
 const rate = new Intl.NumberFormat('en-GB', { minimumSignificantDigits: 5, maximumSignificantDigits: 5 })
 const rateChange = new Intl.NumberFormat('en-GB', { maximumSignificantDigits: 3, signDisplay: 'exceptZero' })
