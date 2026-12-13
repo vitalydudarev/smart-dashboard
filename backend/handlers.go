@@ -72,6 +72,8 @@ type weatherResponse struct {
 	Temperature float64 `json:"temperature"`
 	// Relative humidity in percent; null when the station did not report it.
 	Humidity *float64 `json:"humidity"`
+	// The weather conditions as Belhydromet words them, e.g. "Дождь"; empty when unknown.
+	Condition string `json:"condition"`
 	// When the station took the measurement, in RFC 3339.
 	MeasuredAt time.Time `json:"measuredAt"`
 	Source     Source    `json:"source"`
@@ -472,6 +474,7 @@ func (s *server) weatherResponse(weather Weather) weatherResponse {
 		Location:    newWeatherLocation(weather.Station, weather.DistanceKm),
 		Temperature: weather.Temperature,
 		Humidity:    weather.Humidity,
+		Condition:   weather.Condition,
 		MeasuredAt:  weather.MeasuredAt,
 		Source:      s.weather.source(),
 	}

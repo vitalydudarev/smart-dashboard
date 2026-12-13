@@ -33,6 +33,7 @@ function useUsdRate(): RateState {
 function NavbarStats() {
   const rate = useUsdRate()
   const weather = useShownWeather()
+  const condition = weather.status === 'loaded' ? weather.weather.condition : ''
 
   return (
     <>
@@ -46,7 +47,7 @@ function NavbarStats() {
         {rate.status === 'loaded' ? `$${formatRate(rate.rate.rate)}` : '$—'}
       </Link>
       <Link
-        className="header-stat"
+        className="header-stat header-stat--weather"
         to="/weather"
         title={weather.status === 'loaded' ? `Temperature in ${weather.weather.location.name}` : 'Temperature'}
         aria-busy={weather.status === 'loading'}
@@ -54,7 +55,15 @@ function NavbarStats() {
         <span className="app-visually-hidden">
           {weather.status === 'loaded' ? `Temperature in ${weather.weather.location.name} ` : 'Temperature '}
         </span>
-        {weather.status === 'loaded' ? formatTemperature(weather.weather.temperature) : '—'}
+        <span className="header-stat-weather-temperature">
+          {weather.status === 'loaded' ? formatTemperature(weather.weather.temperature) : '—'}
+        </span>
+        {weather.status === 'loaded' && condition && (
+          <span className="header-stat-weather-condition" title={condition}>
+            <span className="app-visually-hidden">Conditions: </span>
+            {condition}
+          </span>
+        )}
       </Link>
     </>
   )

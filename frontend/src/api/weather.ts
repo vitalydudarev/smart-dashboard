@@ -17,6 +17,8 @@ export interface Weather {
   temperature: number
   /** Relative humidity in percent; null when the station did not report it. */
   humidity: number | null
+  /** The weather conditions as Belhydromet words them, e.g. "Дождь"; empty when unknown. */
+  condition: string
   /** When the station took the measurement, as an ISO 8601 timestamp. */
   measuredAt: string
   source: RateSource

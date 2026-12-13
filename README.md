@@ -33,8 +33,8 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
   for the rate on a given day
 - `GET /api/rates/history?base=EUR&quote=USD&range=30d` – daily rates for a preset range
   (`7d`, `30d`, `6m`, `1y`, `5y`), or with `from=YYYY-MM-DD&to=YYYY-MM-DD` instead of `range`
-- `GET /api/weather?lat=53.9&lng=27.56` – the latest temperature and humidity from the
-  [Belhydromet](https://pogoda.by) station nearest the coordinates (Minsk when they are left out)
+- `GET /api/weather?lat=53.9&lng=27.56` – the latest temperature, humidity and weather conditions
+  from the [Belhydromet](https://pogoda.by) station nearest the coordinates (Minsk when they are left out)
 - `GET /api/weather/stations?lat=53.9&lng=27.56` – every station with its distance, nearest first
 - `GET /api/weather/stations/26850?lat=53.9&lng=27.56` – the latest observation at one station
   (`404` when the station is unknown or has no current observation)

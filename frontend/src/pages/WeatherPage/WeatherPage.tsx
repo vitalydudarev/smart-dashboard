@@ -47,9 +47,9 @@ type StationWeatherState =
   | { status: 'loaded'; weather: Weather }
 
 type ForecastState =
-  | { status: 'loading' }
-  | { status: 'missing' }
-  | { status: 'error' }
+  | { status: 'loading'; forecast: StationForecast | null }
+  | { status: 'missing'; stationId: number }
+  | { status: 'error'; stationId: number }
   | { status: 'loaded'; forecast: StationForecast }
 
 /** Whether the forecast panel shows the days as rows or as a temperature chart. */
@@ -193,6 +193,11 @@ function StationRow({
                     <span className="app-visually-hidden">Humidity </span>
                     {weather.humidity != null ? formatHumidity(weather.humidity) : '—'}
                   </span>
+                  {weather.condition && (
+                    <span className="weather-station-condition" title={weather.condition}>
+                      {weather.condition}
+                    </span>
+                  )}
                   <time dateTime={weather.measuredAt}>{formatDateTime(weather.measuredAt)}</time>
                 </>
               ) : state.status === 'missing' ? (
@@ -221,7 +226,7 @@ function StationRow({
   )
 }
 
-/** The selected station's forecast by day, fetched afresh each time it mounts (no caching). */
+/** The selected station's forecast by day, fetched afresh for each station (no caching). */
 function ForecastPanel({
   station,
   inline = false,
@@ -233,7 +238,7 @@ function ForecastPanel({
   view: ForecastView
   onViewChange: (view: ForecastView) => void
 }) {
-  const [state, setState] = useState<ForecastState>({ status: 'loading' })
+  const [state, setState] = useState<ForecastState>({ status: 'loading', forecast: null })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -242,23 +247,34 @@ function ForecastPanel({
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing' })
+          setState({ status: 'missing', stationId: station.id })
         } else {
           console.error(error)
-          setState({ status: 'error' })
+          setState({ status: 'error', stationId: station.id })
         }
       })
     return () => controller.abort()
   }, [station.id])
 
   const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
-  const days = state.status === 'loaded' ? forecastDays(state.forecast.records) : []
+  const forecast = 'forecast' in state ? state.forecast : null
+  const days = forecast ? forecastDays(forecast.records) : []
+  // The state can still hold the previous station's forecast for one render after the selection
+  // changes. Showing the spinner over the old panes keeps the panel's height while the fetch runs.
+  const loading =
+    state.status === 'loaded'
+      ? state.forecast.stationId !== station.id
+      : state.status === 'loading'
+        ? true
+        : state.stationId !== station.id
+  const showMissing = state.status === 'missing' && !loading
+  const showError = state.status === 'error' && !loading
 
   return (
     <aside
       className={inline ? 'weather-forecast weather-forecast--inline' : 'weather-forecast'}
       aria-label={`Forecast for ${station.name}`}
-      aria-busy={state.status === 'loading'}
+      aria-busy={loading}
     >
       <header className="weather-forecast-header">
         <div className="weather-forecast-heading">
@@ -287,49 +303,60 @@ function ForecastPanel({
         </div>
       </header>
 
-      {state.status === 'loading' ? (
-        <p className="weather-forecast-message">Loading forecast…</p>
-      ) : state.status === 'missing' ? (
+      {showMissing ? (
         <p className="weather-forecast-message">No forecast for this location</p>
-      ) : state.status === 'error' ? (
+      ) : showError ? (
         <p className="weather-forecast-message weather-station-warning" role="alert">
           Forecast is unavailable
         </p>
       ) : (
-        // Both views share one grid cell: the panel keeps the taller view's height, so switching
-        // between them never changes the panel or the station list beside it.
-        <div className="weather-forecast-panes">
-          <div
-            className={view === 'list' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
-            aria-hidden={view !== 'list'}
-          >
-            <ol className="weather-forecast-days">
-              {days.map((day) => (
-                <li key={day.date} className="weather-forecast-day">
-                  <div className="weather-forecast-when">
-                    <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                    <span className="weather-forecast-description">{day.description || '—'}</span>
-                  </div>
-                  <div className="weather-forecast-temps">
-                    <span className="weather-forecast-max">
-                      <span className="app-visually-hidden">High </span>
-                      {temperature(day.tempMax)}
-                    </span>
-                    <span className="weather-forecast-min">
-                      <span className="app-visually-hidden">Low </span>
-                      {temperature(day.tempMin)}
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <div
-            className={view === 'chart' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
-            aria-hidden={view !== 'chart'}
-          >
-            <WeatherForecastChart records={state.forecast.records} />
-          </div>
+        <div className={forecast ? 'weather-forecast-body' : 'weather-forecast-body weather-forecast-body--empty'}>
+          {forecast && (
+            // Both views share one grid cell: the panel keeps the taller view's height, so switching
+            // between them never changes the panel or the station list beside it.
+            <div
+              className={loading ? 'weather-forecast-panes weather-forecast-panes--loading' : 'weather-forecast-panes'}
+              aria-hidden={loading ? true : undefined}
+            >
+              <div
+                className={view === 'list' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
+                aria-hidden={view !== 'list'}
+              >
+                <ol className="weather-forecast-days">
+                  {days.map((day) => (
+                    <li key={day.date} className="weather-forecast-day">
+                      <div className="weather-forecast-when">
+                        <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
+                        <span className="weather-forecast-description">{day.description || '—'}</span>
+                      </div>
+                      <div className="weather-forecast-temps">
+                        <span className="weather-forecast-max">
+                          <span className="app-visually-hidden">High </span>
+                          {temperature(day.tempMax)}
+                        </span>
+                        <span className="weather-forecast-min">
+                          <span className="app-visually-hidden">Low </span>
+                          {temperature(day.tempMin)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div
+                className={view === 'chart' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
+                aria-hidden={view !== 'chart'}
+              >
+                <WeatherForecastChart records={forecast.records} />
+              </div>
+            </div>
+          )}
+          {loading && (
+            <div className="weather-forecast-loading" role="status">
+              <span className="weather-forecast-spinner" aria-hidden="true" />
+              <span>Loading forecast…</span>
+            </div>
+          )}
         </div>
       )}
     </aside>
@@ -637,14 +664,9 @@ function WeatherPage() {
                 />
               ))}
             </ul>
-            {/* Keyed by station so each selection starts from a fresh "loading" state. */}
+            {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
             {!narrow && (
-              <ForecastPanel
-                key={selected.id}
-                station={selected}
-                view={forecastView}
-                onViewChange={setForecastView}
-              />
+              <ForecastPanel station={selected} view={forecastView} onViewChange={setForecastView} />
             )}
             <div className="weather-images">
               <WeatherImagePanel title="Radar" load={fetchRadarImage} />

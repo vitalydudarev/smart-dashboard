@@ -66,9 +66,41 @@
   }
 }
 
+// The temperature with the station's current conditions underneath.
+.header-stat--weather {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  height: auto;
+  min-height: 32px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  line-height: 1.2;
+}
+
+.header-stat-weather-condition {
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--app-fg-subtle);
+  font-size: var(--app-text-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
 @media (width <= 720px) {
   .header-inner {
     gap: var(--app-space-3);
     padding: 0 var(--app-space-4);
+  }
+
+  .header-stat-weather-condition {
+    max-width: 140px;
+  }
+}
+
+@media (width <= 480px) {
+  .header-stat-weather-condition {
+    max-width: 96px;
   }
 }

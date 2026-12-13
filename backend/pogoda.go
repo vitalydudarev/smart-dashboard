@@ -66,18 +66,24 @@ type pogodaCity struct {
 	ICAO     *string  `json:"icao"`
 }
 
+// pogodaWeatherCode is the weather condition reported with an observation, e.g. "Дождь".
+type pogodaWeatherCode struct {
+	CutTypeW string `json:"CutTypeW"`
+}
+
 // pogodaFact is the latest observation at a station. Fields the station did not report are null.
 type pogodaFact struct {
-	Date         pogodaTime `json:"d"`
-	Temperature  *float64   `json:"t"`
-	Humidity     *float64   `json:"w"`
-	PStation     *float64   `json:"pStation"`
-	PSea         *float64   `json:"pSea"`
-	Tendency     *float64   `json:"tend"`
-	SpeedWind    *float64   `json:"speedWind"`
-	SpeedWindMax *float64   `json:"speedWindMax"`
-	Visibility   *float64   `json:"vis_m"`
-	DirWind      *float64   `json:"dirWind"`
+	Date         pogodaTime         `json:"d"`
+	Temperature  *float64           `json:"t"`
+	Humidity     *float64           `json:"w"`
+	PStation     *float64           `json:"pStation"`
+	PSea         *float64           `json:"pSea"`
+	Tendency     *float64           `json:"tend"`
+	Code         *pogodaWeatherCode `json:"code"`
+	SpeedWind    *float64           `json:"speedWind"`
+	SpeedWindMax *float64           `json:"speedWindMax"`
+	Visibility   *float64           `json:"vis_m"`
+	DirWind      *float64           `json:"dirWind"`
 }
 
 // pogodaTime parses the API's timestamps ("2026-11-07T13:00:00.000Z"); ones without a zone are UTC.
@@ -233,6 +239,8 @@ type Weather struct {
 	Temperature float64
 	// Nil when the station did not report it.
 	Humidity *float64
+	// The weather conditions as Belhydromet words them, e.g. "Дождь"; empty when unknown.
+	Condition string
 }
 
 // weatherService finds the nearest working station and reports its latest observation.
@@ -334,11 +342,16 @@ func (s *weatherService) observation(ctx context.Context, station weatherStation
 	if fact.Temperature == nil || fact.Date.IsZero() {
 		return Weather{}, errNoWeather
 	}
+	condition := ""
+	if fact.Code != nil {
+		condition = strings.TrimSpace(fact.Code.CutTypeW)
+	}
 	return Weather{
 		Station:     station,
 		MeasuredAt:  fact.Date.Time,
 		Temperature: *fact.Temperature,
 		Humidity:    fact.Humidity,
+		Condition:   condition,
 	}, nil
 }
 

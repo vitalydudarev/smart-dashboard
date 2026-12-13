@@ -205,6 +205,8 @@
 
 .weather-station-reading {
   align-items: flex-end;
+  max-width: 52%;
+  min-width: 0;
   text-align: right;
 }
 
@@ -239,6 +241,13 @@
   font-size: var(--app-text-lg);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.weather-station-condition {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -453,6 +462,56 @@
 .weather-forecast-message {
   color: var(--app-fg-muted);
   font-size: var(--app-text-sm);
+}
+
+// Holds the forecast views and the spinner over them while the next station's forecast loads.
+.weather-forecast-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.weather-forecast-body--empty {
+  min-height: 200px;
+}
+
+.weather-forecast-panes--loading {
+  visibility: hidden;
+}
+
+.weather-forecast-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-2);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+}
+
+.weather-forecast-spinner {
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--app-border-strong);
+  border-top-color: var(--app-accent);
+  border-radius: 50%;
+  animation: weather-forecast-spin 700ms linear infinite;
+}
+
+@keyframes weather-forecast-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weather-forecast-spinner {
+    animation: none;
+  }
 }
 
 // The list and the chart share one grid cell, so the panel keeps the taller view's height and

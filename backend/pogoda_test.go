@@ -91,7 +91,7 @@ func (f *fakePogoda) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case f.empty[station]:
 			fmt.Fprint(w, `{"d":"2026-11-07T13:00:00.000Z","t":null,"w":null}`)
 		default:
-			fmt.Fprintf(w, `{"d":"2026-11-07T13:00:00.000Z","t":3.8,"w":71,"pStation":998.8,"pSea":1026.5,"tend":2,"code":null,"speedWind":2,"speedWindMax":4.4,"vis_m":20000,"dirWind":275,"station":%s}`, station)
+			fmt.Fprintf(w, `{"d":"2026-11-07T13:00:00.000Z","t":3.8,"w":71,"pStation":998.8,"pSea":1026.5,"tend":2,"code":{"CodeW":4,"CutTypeW":"Дождь"},"speedWind":2,"speedWindMax":4.4,"vis_m":20000,"dirWind":275,"station":%s}`, station)
 		}
 	default:
 		http.NotFound(w, r)
@@ -118,8 +118,8 @@ func TestWeatherFromNearestStation(t *testing.T) {
 	if got.Location.ID != 26850 || got.Location.Name != "Минск" || got.Location.Country != "BY" {
 		t.Errorf("location = %+v, want Minsk", got.Location)
 	}
-	if got.Temperature != 3.8 || got.Humidity == nil || *got.Humidity != 71 {
-		t.Errorf("temperature = %v, humidity = %v", got.Temperature, got.Humidity)
+	if got.Temperature != 3.8 || got.Humidity == nil || *got.Humidity != 71 || got.Condition != "Дождь" {
+		t.Errorf("temperature = %v, humidity = %v, condition = %q", got.Temperature, got.Humidity, got.Condition)
 	}
 	if want := time.Date(2026, time.November, 7, 13, 0, 0, 0, time.UTC); !got.MeasuredAt.Equal(want) {
 		t.Errorf("measuredAt = %v, want %v", got.MeasuredAt, want)
@@ -231,7 +231,7 @@ func TestStationWeather(t *testing.T) {
 	if code := get(t, handler, "/api/weather/stations/26850?lat=52.52&lng=13.405", &got); code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if got.Location.ID != 26850 || got.Temperature != 3.8 || got.Location.DistanceKm < 900 {
+	if got.Location.ID != 26850 || got.Temperature != 3.8 || got.Location.DistanceKm < 900 || got.Condition != "Дождь" {
 		t.Errorf("got %+v, want Minsk about 950 km from Berlin", got)
 	}
 
