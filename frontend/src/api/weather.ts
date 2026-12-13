@@ -51,24 +51,24 @@ export function fetchStationWeather(id: number, coords: Coordinates | null, sign
   return getJson(`/api/weather/stations/${id}`, coordsParams(coords), signal)
 }
 
-export interface ForecastDay {
-  /** The day, as YYYY-MM-DD. */
+export interface ForecastRecord {
+  /** When the record applies, as an ISO 8601 timestamp. */
   date: string
-  /** Degrees Celsius; null when the forecast has none. */
+  /** Degrees Celsius for the record's period; null when the forecast has none. */
   tempMin: number | null
   tempMax: number | null
-  /** The midday weather as Belhydromet words it, e.g. "Облачно"; empty when unknown. */
+  /** The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown. */
   description: string
 }
 
 export interface StationForecast {
   stationId: number
-  /** Earliest day first. */
-  days: ForecastDay[]
+  /** Earliest first. */
+  records: ForecastRecord[]
   source: RateSource
 }
 
-/** One station's forecast by day. Never cached. Rejects with a 404 HttpError when the station has none. */
+/** One station's forecast records. Never cached. Rejects with a 404 HttpError when the station has none. */
 export function fetchStationForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
   return getJson(`/api/weather/stations/${id}/forecast`, {}, signal)
 }

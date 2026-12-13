@@ -112,18 +112,18 @@ type weatherMapStation struct {
 const mapCountry = "BY"
 
 type forecastResponse struct {
-	StationID int               `json:"stationId"`
-	Days      []forecastDayJSON `json:"days"`
-	Source    Source            `json:"source"`
+	StationID int                  `json:"stationId"`
+	Records   []forecastRecordJSON `json:"records"`
+	Source    Source               `json:"source"`
 }
 
-type forecastDayJSON struct {
-	// The day, as YYYY-MM-DD.
-	Date string `json:"date"`
-	// Degrees Celsius; null when the forecast has none.
+type forecastRecordJSON struct {
+	// When the record applies, as an ISO 8601 timestamp.
+	Date time.Time `json:"date"`
+	// Degrees Celsius for the record's period; null when the forecast has none.
 	TempMin *float64 `json:"tempMin"`
 	TempMax *float64 `json:"tempMax"`
-	// The midday weather, e.g. "Облачно"; empty when unknown.
+	// The weather at that time, e.g. "Облачно"; empty when unknown.
 	Description string `json:"description"`
 }
 
@@ -314,19 +314,19 @@ func (s *server) handleStationForecast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	days, err := s.weather.forecast(r.Context(), id)
+	records, err := s.weather.forecast(r.Context(), id)
 	if err != nil {
 		s.writeWeatherError(w, err)
 		return
 	}
 
-	body := forecastResponse{StationID: id, Days: make([]forecastDayJSON, len(days)), Source: s.weather.source()}
-	for i, day := range days {
-		body.Days[i] = forecastDayJSON{
-			Date:        day.Date.Format(dateLayout),
-			TempMin:     day.TempMin,
-			TempMax:     day.TempMax,
-			Description: day.Description,
+	body := forecastResponse{StationID: id, Records: make([]forecastRecordJSON, len(records)), Source: s.weather.source()}
+	for i, record := range records {
+		body.Records[i] = forecastRecordJSON{
+			Date:        record.ValidAt,
+			TempMin:     record.TempMin,
+			TempMax:     record.TempMax,
+			Description: record.Description,
 		}
 	}
 	// Forecasts are revised during the day; always ask again.

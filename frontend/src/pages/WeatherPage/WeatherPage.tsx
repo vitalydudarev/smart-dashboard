@@ -27,6 +27,7 @@ import {
   formatWeekdayDate,
 } from '../../utils/format.ts'
 import { currentPosition } from '../../utils/geolocation.ts'
+import { forecastDays } from '../../weather/forecastDays.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
 import WeatherForecastChart from './WeatherForecastChart.tsx'
 import WeatherMap from './WeatherMap.tsx'
@@ -251,6 +252,7 @@ function ForecastPanel({
   }, [station.id])
 
   const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
+  const days = state.status === 'loaded' ? forecastDays(state.forecast.records) : []
 
   return (
     <aside
@@ -293,29 +295,42 @@ function ForecastPanel({
         <p className="weather-forecast-message weather-station-warning" role="alert">
           Forecast is unavailable
         </p>
-      ) : view === 'chart' ? (
-        <WeatherForecastChart days={state.forecast.days} />
       ) : (
-        <ol className="weather-forecast-days">
-          {state.forecast.days.map((day) => (
-            <li key={day.date} className="weather-forecast-day">
-              <div className="weather-forecast-when">
-                <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                <span className="weather-forecast-description">{day.description || '—'}</span>
-              </div>
-              <div className="weather-forecast-temps">
-                <span className="weather-forecast-max">
-                  <span className="app-visually-hidden">High </span>
-                  {temperature(day.tempMax)}
-                </span>
-                <span className="weather-forecast-min">
-                  <span className="app-visually-hidden">Low </span>
-                  {temperature(day.tempMin)}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ol>
+        // Both views share one grid cell: the panel keeps the taller view's height, so switching
+        // between them never changes the panel or the station list beside it.
+        <div className="weather-forecast-panes">
+          <div
+            className={view === 'list' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
+            aria-hidden={view !== 'list'}
+          >
+            <ol className="weather-forecast-days">
+              {days.map((day) => (
+                <li key={day.date} className="weather-forecast-day">
+                  <div className="weather-forecast-when">
+                    <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
+                    <span className="weather-forecast-description">{day.description || '—'}</span>
+                  </div>
+                  <div className="weather-forecast-temps">
+                    <span className="weather-forecast-max">
+                      <span className="app-visually-hidden">High </span>
+                      {temperature(day.tempMax)}
+                    </span>
+                    <span className="weather-forecast-min">
+                      <span className="app-visually-hidden">Low </span>
+                      {temperature(day.tempMin)}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+          <div
+            className={view === 'chart' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
+            aria-hidden={view !== 'chart'}
+          >
+            <WeatherForecastChart records={state.forecast.records} />
+          </div>
+        </div>
       )}
     </aside>
   )

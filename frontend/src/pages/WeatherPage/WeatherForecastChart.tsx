@@ -1,86 +1,111 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
-import type { ForecastDay } from '../../api/weather.ts'
+import type { ForecastRecord } from '../../api/weather.ts'
 import { valueTicks } from '../../utils/chart.ts'
-import { formatTemperature, formatWeekday, formatWeekdayDate } from '../../utils/format.ts'
+import { formatDateTime, formatInstantWeekday, formatTemperature } from '../../utils/format.ts'
 import './WeatherForecastChart.scss'
 
 const margin = { top: 20, right: 16, bottom: 26, left: 38 }
-const height = 220
+const minHeight = 220
 const tooltipWidth = 164
 
 const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
 
 /**
- * A day's high and low temperatures as two lines over a shaded band, with a crosshair tooltip
- * driven by the pointer or the arrow keys. Days without a reading are left as gaps.
+ * The high and low temperature of every forecast record as two lines over a shaded band, with a
+ * crosshair tooltip driven by the pointer or the arrow keys. Missing readings are left as gaps.
  */
-function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
+function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
+  const [plot, setPlot] = useState({ width: 0, height: 0 })
   const [active, setActive] = useState<number | null>(null)
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    const observer = new ResizeObserver(([entry]) =>
+      setPlot({ width: entry.contentRect.width, height: entry.contentRect.height }),
+    )
     observer.observe(container)
     return () => observer.disconnect()
   }, [])
 
-  const hasTemperatures = days.some((day) => day.tempMax != null || day.tempMin != null)
+  const width = plot.width
+  const height = plot.height || minHeight
+  const hasTemperatures = records.some((record) => record.tempMax != null || record.tempMin != null)
 
   const chart = useMemo(() => {
-    if (days.length === 0 || width === 0) return null
+    if (records.length === 0 || width === 0) return null
 
     const plotWidth = Math.max(0, width - margin.left - margin.right)
     const plotHeight = height - margin.top - margin.bottom
     const baseline = margin.top + plotHeight
 
-    const x = (index: number) =>
-      margin.left + (days.length === 1 ? plotWidth / 2 : (index / (days.length - 1)) * plotWidth)
+    const times = records.map((record) => Date.parse(record.date))
+    const start = times[0]
+    const end = times[times.length - 1]
+    const x = (time: number) =>
+      margin.left + (end === start ? plotWidth / 2 : ((time - start) / (end - start)) * plotWidth)
 
-    const values = days.flatMap((day) =>
-      [day.tempMin, day.tempMax].filter((value): value is number => value != null),
+    const values = records.flatMap((record) =>
+      [record.tempMin, record.tempMax].filter((value): value is number => value != null),
     )
     if (values.length === 0) return null
     const { ticks: yTicks, low, high } = valueTicks(Math.min(...values), Math.max(...values), 4)
     const y = (celsius: number) => margin.top + (1 - (celsius - low) / (high - low)) * plotHeight
 
-    // A gap in the readings starts a new subpath, so a line never joins across a missing day.
+    // A gap in the readings starts a new subpath, so a line never joins across a missing record.
     const linePath = (key: 'tempMax' | 'tempMin') => {
       let path = ''
       let joined = false
-      days.forEach((day, index) => {
-        const value = day[key]
+      records.forEach((record, index) => {
+        const value = record[key]
         if (value == null) {
           joined = false
           return
         }
-        path += `${joined ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`
+        path += `${joined ? 'L' : 'M'}${x(times[index]).toFixed(1)},${y(value).toFixed(1)}`
         joined = true
       })
       return path
     }
 
-    // The band between the high and the low, drawn only between neighbouring days that have both.
+    // The band between the high and the low, drawn only between neighbouring records that have both.
     let bandPath = ''
-    for (let i = 0; i + 1 < days.length; i++) {
-      const from = days[i]
-      const to = days[i + 1]
+    for (let i = 0; i + 1 < records.length; i++) {
+      const from = records[i]
+      const to = records[i + 1]
       if (from.tempMax == null || from.tempMin == null || to.tempMax == null || to.tempMin == null) continue
       bandPath +=
-        `M${x(i).toFixed(1)},${y(from.tempMax).toFixed(1)} ` +
-        `L${x(i + 1).toFixed(1)},${y(to.tempMax).toFixed(1)} ` +
-        `L${x(i + 1).toFixed(1)},${y(to.tempMin).toFixed(1)} ` +
-        `L${x(i).toFixed(1)},${y(from.tempMin).toFixed(1)} Z`
+        `M${x(times[i]).toFixed(1)},${y(from.tempMax).toFixed(1)} ` +
+        `L${x(times[i + 1]).toFixed(1)},${y(to.tempMax).toFixed(1)} ` +
+        `L${x(times[i + 1]).toFixed(1)},${y(to.tempMin).toFixed(1)} ` +
+        `L${x(times[i]).toFixed(1)},${y(from.tempMin).toFixed(1)} Z`
     }
 
-    // Labels every day where there is room, and every other one (or further apart) where there is not.
-    const slot = days.length === 1 ? plotWidth : plotWidth / (days.length - 1)
-    const stride = Math.max(1, Math.ceil(26 / slot))
-    const xTicks = days.flatMap((day, index) =>
-      index % stride === 0 ? [{ index, label: formatWeekday(day.date) }] : [],
-    )
+    // One label at the first record of each day, skipping days where the labels would collide.
+    const dayTicks: { time: number; label: string }[] = []
+    let lastDay = ''
+    records.forEach((record, index) => {
+      const at = new Date(record.date)
+      const day = `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`
+      if (day === lastDay) return
+      lastDay = day
+      dayTicks.push({ time: times[index], label: formatInstantWeekday(record.date) })
+    })
+    const maxTicks = Math.max(2, Math.floor(plotWidth / 34))
+    const stride = Math.max(1, Math.ceil(dayTicks.length / maxTicks))
+    const xTicks = dayTicks.filter((_, index) => index % stride === 0)
+
+    // The record nearest a pointer offset, for the crosshair.
+    const nearest = (offset: number) => {
+      const ratio = Math.min(1, Math.max(0, offset / plotWidth))
+      const target = start + ratio * (end - start)
+      let index = 0
+      for (let i = 1; i < times.length; i++) {
+        if (Math.abs(times[i] - target) < Math.abs(times[index] - target)) index = i
+      }
+      return index
+    }
 
     return {
       plotWidth,
@@ -89,30 +114,28 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
       y,
       yTicks,
       xTicks,
+      nearest,
       maxPath: linePath('tempMax'),
       minPath: linePath('tempMin'),
       bandPath,
       coldest: Math.min(...values),
       warmest: Math.max(...values),
     }
-  }, [days, width])
+  }, [records, width, height])
 
-  // Days change under a held index when another station is picked; drop it rather than point past the end.
-  const activeIndex = active !== null && active < days.length ? active : null
-  const activeDay = activeIndex !== null ? days[activeIndex] : null
-  const activeX = chart && activeIndex !== null ? chart.x(activeIndex) : 0
+  // Records change under a held index when another station is picked; drop it rather than point past the end.
+  const activeIndex = active !== null && active < records.length ? active : null
+  const activeRecord = activeIndex !== null ? records[activeIndex] : null
+  const activeX = chart && activeRecord ? chart.x(Date.parse(activeRecord.date)) : 0
 
   function handlePointerMove(event: PointerEvent<SVGSVGElement>) {
-    if (!chart || chart.plotWidth <= 0 || days.length === 0) return
+    if (!chart || chart.plotWidth <= 0 || records.length === 0) return
     const offset = event.clientX - event.currentTarget.getBoundingClientRect().left - margin.left
-    // Days are evenly spaced, so the nearest one is a matter of rounding.
-    const index =
-      days.length === 1 ? 0 : Math.round((offset / chart.plotWidth) * (days.length - 1))
-    setActive(Math.min(days.length - 1, Math.max(0, index)))
+    setActive(chart.nearest(offset))
   }
 
   function handleKeyDown(event: KeyboardEvent<SVGSVGElement>) {
-    const last = days.length - 1
+    const last = records.length - 1
     const current = activeIndex ?? last
     const next: Record<string, number> = {
       ArrowLeft: current - 1,
@@ -128,13 +151,13 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
 
   if (!hasTemperatures) return <p className="weather-forecast-message">No temperatures in this forecast</p>
 
-  const first = days[0]
-  const last = days[days.length - 1]
+  const first = records[0]
+  const last = records[records.length - 1]
   const span =
     first && last && first !== last
-      ? `from ${formatWeekdayDate(first.date)} to ${formatWeekdayDate(last.date)}`
+      ? `from ${formatDateTime(first.date)} to ${formatDateTime(last.date)}`
       : first
-        ? `for ${formatWeekdayDate(first.date)}`
+        ? `for ${formatDateTime(first.date)}`
         : ''
 
   return (
@@ -151,11 +174,11 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
             height={height}
             role="img"
             tabIndex={0}
-            aria-label={`Forecast high and low temperatures ${span}, from ${formatTemperature(chart.coldest)} to ${formatTemperature(chart.warmest)}. Use the arrow keys to read individual days.`}
+            aria-label={`Forecast high and low temperatures ${span}, from ${formatTemperature(chart.coldest)} to ${formatTemperature(chart.warmest)}. Use the arrow keys to read individual records.`}
             onPointerMove={handlePointerMove}
             onPointerLeave={() => setActive(null)}
             onKeyDown={handleKeyDown}
-            onFocus={() => setActive(days.length - 1)}
+            onFocus={() => setActive(records.length - 1)}
             onBlur={() => setActive(null)}
           >
             {chart.yTicks.map((tick) => (
@@ -181,9 +204,9 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
 
             {chart.xTicks.map((tick) => (
               <text
-                key={tick.index}
+                key={tick.time}
                 className="weather-chart-axis-label"
-                x={chart.x(tick.index)}
+                x={chart.x(tick.time)}
                 y={chart.baseline + 18}
                 textAnchor="middle"
               >
@@ -195,21 +218,21 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
             {chart.maxPath && <path className="weather-chart-line weather-chart-line--high" d={chart.maxPath} />}
             {chart.minPath && <path className="weather-chart-line weather-chart-line--low" d={chart.minPath} />}
 
-            {days.map((day, index) => (
-              <g key={day.date}>
-                {day.tempMax != null && (
+            {records.map((record) => (
+              <g key={record.date}>
+                {record.tempMax != null && (
                   <circle
                     className="weather-chart-dot weather-chart-dot--high"
-                    cx={chart.x(index)}
-                    cy={chart.y(day.tempMax)}
+                    cx={chart.x(Date.parse(record.date))}
+                    cy={chart.y(record.tempMax)}
                     r={3}
                   />
                 )}
-                {day.tempMin != null && (
+                {record.tempMin != null && (
                   <circle
                     className="weather-chart-dot weather-chart-dot--low"
-                    cx={chart.x(index)}
-                    cy={chart.y(day.tempMin)}
+                    cx={chart.x(Date.parse(record.date))}
+                    cy={chart.y(record.tempMin)}
                     r={3}
                   />
                 )}
@@ -228,7 +251,7 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
           </svg>
         )}
 
-        {chart && activeDay && (
+        {chart && activeRecord && (
           <div
             className="weather-chart-tooltip"
             style={{
@@ -242,25 +265,25 @@ function WeatherForecastChart({ days }: { days: ForecastDay[] }) {
             }}
             aria-hidden="true"
           >
-            <span className="weather-chart-tooltip-date">{formatWeekdayDate(activeDay.date)}</span>
+            <span className="weather-chart-tooltip-date">{formatDateTime(activeRecord.date)}</span>
             <span className="weather-chart-tooltip-row">
               <span className="weather-chart-key weather-chart-key--high">High</span>
-              <span className="weather-chart-tooltip-value">{temperature(activeDay.tempMax)}</span>
+              <span className="weather-chart-tooltip-value">{temperature(activeRecord.tempMax)}</span>
             </span>
             <span className="weather-chart-tooltip-row">
               <span className="weather-chart-key weather-chart-key--low">Low</span>
-              <span className="weather-chart-tooltip-value">{temperature(activeDay.tempMin)}</span>
+              <span className="weather-chart-tooltip-value">{temperature(activeRecord.tempMin)}</span>
             </span>
-            {activeDay.description && (
-              <span className="weather-chart-tooltip-description">{activeDay.description}</span>
+            {activeRecord.description && (
+              <span className="weather-chart-tooltip-description">{activeRecord.description}</span>
             )}
           </div>
         )}
       </div>
 
       <div className="app-visually-hidden" aria-live="polite">
-        {activeDay &&
-          `${formatWeekdayDate(activeDay.date)}: high ${temperature(activeDay.tempMax)}, low ${temperature(activeDay.tempMin)}${activeDay.description ? `, ${activeDay.description}` : ''}`}
+        {activeRecord &&
+          `${formatDateTime(activeRecord.date)}: high ${temperature(activeRecord.tempMax)}, low ${temperature(activeRecord.tempMin)}${activeRecord.description ? `, ${activeRecord.description}` : ''}`}
       </div>
     </div>
   )

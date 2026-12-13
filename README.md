@@ -38,8 +38,9 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
 - `GET /api/weather/stations?lat=53.9&lng=27.56` – every station with its distance, nearest first
 - `GET /api/weather/stations/26850?lat=53.9&lng=27.56` – the latest observation at one station
   (`404` when the station is unknown or has no current observation)
-- `GET /api/weather/stations/26850/forecast` – one station's forecast by day: the lowest and highest
-  temperature and the midday weather (`404` when the station is unknown or has no forecast)
+- `GET /api/weather/stations/26850/forecast` – one station's forecast as 12-hourly records, each
+  with its date and time, the lowest and highest temperature for its period, and the weather
+  (`404` when the station is unknown or has no forecast)
 - `GET /api/weather/radar` – the URL of the Minsk radar's (`UMMN`) latest map on pogoda.by
 - `GET /api/weather/satellite` – the URL of the latest satellite image of channel `012` on pogoda.by
 - `GET /api/weather/snow-cover`, `GET /api/weather/precipitation/belarus`,

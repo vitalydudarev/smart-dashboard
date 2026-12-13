@@ -28,7 +28,7 @@ const (
 	pogodaSatelliteKey = "012"
 	// Static weather maps from maps/static-fact are served from here when the API names only a file.
 	pogodaStaticFactPath = "/maps/static/fact/"
-	pogodaTimeout      = 5 * time.Second
+	pogodaTimeout        = 5 * time.Second
 	// The station list changes rarely.
 	pogodaCitiesTTL = 24 * time.Hour
 	// After the station list fails to load, wait this long before asking again.
@@ -48,7 +48,7 @@ var (
 	errNoWeather = errors.New("the station reported no temperature")
 	// errUnknownStation means the station id is not in the station list.
 	errUnknownStation = errors.New("unknown station")
-	// errNoForecast means the station's forecast has no days in it.
+	// errNoForecast means the station's forecast has no records in it.
 	errNoForecast = errors.New("the station has no forecast")
 	// errNoImage means the radar or satellite image list has no usable entry for the image asked for.
 	errNoImage = errors.New("no such image")
@@ -142,13 +142,26 @@ func (c *pogodaClient) meteo10min(ctx context.Context) ([]pogodaMeteoStation, er
 	return stations, c.get(ctx, "/maps/meteo-10min", nil, &stations)
 }
 
-// pogodaForecastStep is one forecast record, valid ADVANCE_TIME hours after DATES, one every 12 hours.
+// pogodaForecastStep is one forecast record, one every 12 hours. When it applies is ccc, or
+// DATES plus ADVANCE_TIME hours on responses that do not carry ccc.
 type pogodaForecastStep struct {
+	ValidAt     pogodaTime `json:"ccc"`
 	Date        pogodaTime `json:"DATES"`
 	AdvanceTime int        `json:"ADVANCE_TIME"`
 	TempMin     *float64   `json:"TMP_MIN"`
 	TempMax     *float64   `json:"TMP_MAX"`
 	TypeWeather *string    `json:"TypeWeather"`
+}
+
+// validAt returns when the record applies, in UTC; zero when the response gives no time.
+func (s pogodaForecastStep) validAt() time.Time {
+	if !s.ValidAt.IsZero() {
+		return s.ValidAt.UTC()
+	}
+	if s.Date.IsZero() {
+		return time.Time{}
+	}
+	return s.Date.Add(time.Duration(s.AdvanceTime) * time.Hour).UTC()
 }
 
 // forecast returns a station's numeric forecast: records keyed by a day label, then by advance time.
@@ -461,27 +474,19 @@ func distanceKm(lat1, lng1, lat2, lng2 float64) float64 {
 	return 2 * earthRadiusKm * math.Asin(math.Min(1, math.Sqrt(a)))
 }
 
-// ForecastDay is the forecast for one day at a station.
-type ForecastDay struct {
-	// Midnight UTC of the day.
-	Date time.Time
-	// The lowest TMP_MIN and highest TMP_MAX among the day's records; nil when none reported one.
+// ForecastRecord is one forecast record at a station, valid at a point in time.
+type ForecastRecord struct {
+	// When the record applies, in UTC.
+	ValidAt time.Time
+	// TMP_MIN and TMP_MAX for the record's period; nil when the forecast has none.
 	TempMin, TempMax *float64
-	// The midday record's description, e.g. "Облачно"; empty when there is no midday record.
+	// The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown.
 	Description string
-	// How many forecast records fell on the day.
-	records int
 }
 
-// forecastRecordsPerDay is how many records a complete day has: one every 12 hours.
-const forecastRecordsPerDay = 2
-
-// middayHour is the UTC hour of the record whose description stands for the whole day.
-const middayHour = 12
-
-// forecast returns a station's forecast, earliest day first. It is not cached: forecasts are
+// forecast returns a station's forecast records, earliest first. It is not cached: forecasts are
 // revised during the day. errUnknownStation means there is no such station.
-func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastDay, error) {
+func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastRecord, error) {
 	stations, err := s.stations(ctx)
 	if err != nil {
 		return nil, err
@@ -494,91 +499,32 @@ func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastDay, e
 	if err != nil {
 		return nil, err
 	}
-	days := forecastDays(byDay)
-	if len(days) == 0 {
+	records := forecastRecords(byDay)
+	if len(records) == 0 {
 		return nil, errNoForecast
 	}
-	return days, nil
+	return records, nil
 }
 
-// forecastDays groups the forecast records by the day they forecast, earliest day first.
-//
-// A record is valid ADVANCE_TIME hours after its DATES. DATES may be the day itself (ADVANCE_TIME 0
-// and 12) or the time the forecast was issued, shared by every record (ADVANCE_TIME 0, 12, 24, 36…),
-// so grouping by DATES alone would put the whole forecast on its first day. When that still leaves
-// fewer days than the response has day keys, the keys are used instead. Days with other than
-// forecastRecordsPerDay records, such as a partial first or last day, are left out.
-func forecastDays(byDay map[string]map[string]pogodaForecastStep) []ForecastDay {
-	days := groupForecast(byDay, func(_ time.Time, step pogodaForecastStep) time.Time {
-		return step.Date.Add(time.Duration(step.AdvanceTime) * time.Hour)
-	})
-	keyed := groupForecast(byDay, func(key time.Time, step pogodaForecastStep) time.Time {
-		if key.IsZero() {
-			return time.Time{}
-		}
-		return key.Add(time.Duration(step.AdvanceTime%24) * time.Hour)
-	})
-	if len(keyed) > len(days) {
-		days = keyed
-	}
-	return slices.DeleteFunc(days, func(day ForecastDay) bool { return day.records != forecastRecordsPerDay })
-}
-
-// groupForecast groups the records by the UTC day of the time validAt gives each one (skipping
-// zero times), taking the midday record's description for the day. key is the record's parsed day
-// key, zero when it does not parse.
-func groupForecast(
-	byDay map[string]map[string]pogodaForecastStep,
-	validAt func(key time.Time, step pogodaForecastStep) time.Time,
-) []ForecastDay {
-	index := map[time.Time]int{}
-	var days []ForecastDay
-	for label, steps := range byDay {
-		key := parseForecastDayKey(label)
+// forecastRecords flattens the API's records into one list, earliest first. Records without a
+// time are left out.
+func forecastRecords(byDay map[string]map[string]pogodaForecastStep) []ForecastRecord {
+	var records []ForecastRecord
+	for _, steps := range byDay {
 		for _, step := range steps {
-			if step.Date.IsZero() {
+			validAt := step.validAt()
+			if validAt.IsZero() {
 				continue
 			}
-			valid := validAt(key, step).UTC()
-			if valid.IsZero() {
-				continue
+			record := ForecastRecord{ValidAt: validAt, TempMin: step.TempMin, TempMax: step.TempMax}
+			if step.TypeWeather != nil {
+				record.Description = *step.TypeWeather
 			}
-			date := time.Date(valid.Year(), valid.Month(), valid.Day(), 0, 0, 0, 0, time.UTC)
-			i, ok := index[date]
-			if !ok {
-				i = len(days)
-				index[date] = i
-				days = append(days, ForecastDay{Date: date})
-			}
-			day := &days[i]
-			day.records++
-			if step.TempMin != nil && (day.TempMin == nil || *step.TempMin < *day.TempMin) {
-				day.TempMin = step.TempMin
-			}
-			if step.TempMax != nil && (day.TempMax == nil || *step.TempMax > *day.TempMax) {
-				day.TempMax = step.TempMax
-			}
-			if valid.Hour() == middayHour && step.TypeWeather != nil {
-				day.Description = *step.TypeWeather
-			}
+			records = append(records, record)
 		}
 	}
-	sort.Slice(days, func(i, j int) bool { return days[i].Date.Before(days[j].Date) })
-	return days
-}
-
-// parseForecastDayKey parses a forecast day key such as "Sun Nov 08 2026 00:00:00 GMT+0000
-// (Coordinated Universal Time)" or "2026-11-08" into midnight UTC of that day; zero when it does not parse.
-func parseForecastDayKey(label string) time.Time {
-	if i := strings.Index(label, " ("); i >= 0 {
-		label = label[:i]
-	}
-	for _, layout := range []string{"Mon Jan 02 2006 15:04:05 GMT-0700", time.RFC3339Nano, "2006-01-02T15:04:05.999999999", "2006-01-02"} {
-		if t, err := time.Parse(layout, label); err == nil {
-			return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-		}
-	}
-	return time.Time{}
+	sort.Slice(records, func(i, j int) bool { return records[i].ValidAt.Before(records[j].ValidAt) })
+	return records
 }
 
 // radarFileName matches a radar map file name, capturing the radar's location id.

@@ -1,11 +1,7 @@
-// The page grows with its content: the list, forecast and map row under them. Only on narrow
-// screens does it fill the window, so the station list scrolls inside it instead of the page
-// growing with every station.
+// The page grows with its content: the list and forecast side by side on equal columns, with the
+// map thumbnails under them. Only on narrow screens does it fill the window, so the station list
+// scrolls inside it instead of the page growing with every station.
 .weather-page {
-  // One forecast/map-image column: the width is shared by the forecast panel, the view switcher
-  // above it and the four image columns, so all of them line up.
-  --weather-column-width: calc((100% - 3 * var(--app-space-4)) / 4);
-
   display: flex;
   flex-direction: column;
   gap: var(--app-space-4);
@@ -90,51 +86,14 @@
   pointer-events: none;
 }
 
-// Wide enough for the switcher to keep the forecast's width (its labels would wrap below this):
-// the title stays left, and the search sits just left of the switcher, which sits right above the
-// forecast column.
-@media (min-width: 1000px) {
-  .weather-header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto var(--weather-column-width);
-    align-items: center;
-  }
-
-  .weather-header-title {
-    grid-column: 1;
-  }
-
-  // The two controls take their places directly in the header's grid.
-  .weather-header-controls {
-    display: contents;
-  }
-
-  .weather-search {
-    grid-column: 2;
-  }
-
-  .weather-header-controls .segmented {
-    grid-column: 3;
-  }
-
-  .weather-header-controls .segment {
-    flex: 1;
-  }
-}
-
-.weather-message {
-  color: var(--app-fg-muted);
-}
-
-// The list and the forecast share the first row, the list taking the forecast's height; the map
-// thumbnails span both columns underneath them. The forecast column is exactly one image card
-// wide, so it lines up with the last thumbnail column above the map row.
+// The list and the forecast share the first row on equal columns, and the map thumbnails span
+// both columns underneath them.
 .weather-content {
   display: grid;
   grid-template-areas:
     'stations forecast'
     'images images';
-  grid-template-columns: minmax(0, 1fr) var(--weather-column-width);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: auto auto;
   gap: var(--app-space-4);
   min-height: 0;
@@ -494,6 +453,22 @@
 .weather-forecast-message {
   color: var(--app-fg-muted);
   font-size: var(--app-text-sm);
+}
+
+// The list and the chart share one grid cell, so the panel keeps the taller view's height and
+// switching between them never changes the panel, nor the station list that matches its height.
+.weather-forecast-panes {
+  display: grid;
+  min-height: 0;
+}
+
+.weather-forecast-pane {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.weather-forecast-pane--hidden {
+  visibility: hidden;
 }
 
 .weather-forecast-days {

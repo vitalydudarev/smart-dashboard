@@ -1,13 +1,21 @@
 .weather-chart {
+  display: flex;
+  flex-direction: column;
   width: 100%;
+  height: 100%;
 }
 
 .weather-chart-plot {
   position: relative;
-  // Matches the SVG height, so the panel doesn't jump while the first resize is measured.
+  flex: 1;
+  // Keeps the chart usable in a panel that is shorter than its natural height.
   min-height: 220px;
 
   svg {
+    // The SVG fills the plot without feeding its height back into the panel's layout.
+    position: absolute;
+    top: 0;
+    left: 0;
     overflow: visible;
     border-radius: var(--app-radius-sm);
     // Vertical drags still scroll the page; horizontal ones scrub the crosshair on touch screens.
