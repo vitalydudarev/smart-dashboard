@@ -285,6 +285,16 @@ function ForecastPanel({ station, inline = false }: { station: WeatherLocation; 
   )
 }
 
+/** What the last part of a map's file name says about the time of day, e.g. "_06" in "RB_PRC_SYN_2026121100_06.png". */
+const IMAGE_PERIODS: Record<string, string> = { '06': 'nighttime', '18': 'daytime' }
+
+/** The period a map covers, from the last part of its file name; null when the name has none. */
+function imagePeriod(url: string): string | null {
+  const name = url.split(/[?#]/)[0].split('/').pop() ?? ''
+  const stem = name.replace(/\.[^.]*$/, '')
+  return IMAGE_PERIODS[stem.slice(stem.lastIndexOf('_') + 1)] ?? null
+}
+
 /** The full-size image in a modal dialog, closed by Escape, the close button or a click outside the image. */
 function ImageModal({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -328,8 +338,19 @@ function ImageModal({ url, title, onClose }: { url: string; title: string; onClo
   )
 }
 
-/** The latest radar map or satellite image; clicking it opens the full-size image in a modal. */
-function WeatherImagePanel({ title, load }: { title: string; load: (signal: AbortSignal) => Promise<WeatherImage> }) {
+/**
+ * The latest radar map or satellite image; clicking it opens the full-size image in a modal. With
+ * showPeriod, the title also says whether the map shows nighttime or daytime.
+ */
+function WeatherImagePanel({
+  title,
+  load,
+  showPeriod = false,
+}: {
+  title: string
+  load: (signal: AbortSignal) => Promise<WeatherImage>
+  showPeriod?: boolean
+}) {
   const [state, setState] = useState<ImageState>({ status: 'loading' })
   // The URL whose image failed to load in the browser, as opposed to the request for it.
   const [brokenUrl, setBrokenUrl] = useState<string | null>(null)
@@ -352,11 +373,13 @@ function WeatherImagePanel({ title, load }: { title: string; load: (signal: Abor
   }, [load])
 
   const broken = state.status === 'loaded' && state.image.url === brokenUrl
+  const period = state.status === 'loaded' && showPeriod ? imagePeriod(state.image.url) : null
+  const shownTitle = period ? `${title} (${period})` : title
 
   return (
-    <section className="weather-image" aria-label={title} aria-busy={state.status === 'loading'}>
+    <section className="weather-image" aria-label={shownTitle} aria-busy={state.status === 'loading'}>
       <h2>
-        {title}
+        {shownTitle}
         {state.status === 'loaded' && state.image.takenAt && (
           <>
             {' '}
@@ -389,9 +412,9 @@ function WeatherImagePanel({ title, load }: { title: string; load: (signal: Abor
               setOpen(true)
             }}
           >
-            <img src={state.image.url} alt={title} loading="lazy" onError={() => setBrokenUrl(state.image.url)} />
+            <img src={state.image.url} alt={shownTitle} loading="lazy" onError={() => setBrokenUrl(state.image.url)} />
           </a>
-          {open && <ImageModal url={state.image.url} title={title} onClose={() => setOpen(false)} />}
+          {open && <ImageModal url={state.image.url} title={shownTitle} onClose={() => setOpen(false)} />}
         </>
       )}
     </section>
@@ -560,8 +583,8 @@ function WeatherPage() {
               <WeatherImagePanel title="Satellite" load={fetchSatelliteImage} />
               <WeatherImagePanel title="Current weather map" load={currentWeatherMapImage} />
               <WeatherImagePanel title="Snow cover map" load={fetchSnowCoverImage} />
-              <WeatherImagePanel title="Precipitation (Belarus)" load={fetchBelarusPrecipitationImage} />
-              <WeatherImagePanel title="Precipitation (Region)" load={fetchRegionPrecipitationImage} />
+              <WeatherImagePanel title="Precipitation (Belarus)" load={fetchBelarusPrecipitationImage} showPeriod />
+              <WeatherImagePanel title="Precipitation (Region)" load={fetchRegionPrecipitationImage} showPeriod />
             </div>
           </div>
           <p className="weather-source">Source: {state.result.source.name}</p>

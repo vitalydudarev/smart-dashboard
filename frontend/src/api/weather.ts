@@ -92,9 +92,26 @@ export function fetchSatelliteImage(signal?: AbortSignal): Promise<WeatherImage>
   return getJson('/api/weather/satellite', {}, signal)
 }
 
-/** The snow cover map (SNOW_UKR in pogoda.by's static-fact maps). Never cached. Rejects with a 404 HttpError when there is none. */
-export function fetchSnowCoverImage(signal?: AbortSignal): Promise<WeatherImage> {
-  return getJson('/api/weather/snow-cover', {}, signal)
+/**
+ * When the snow cover map was taken, from its file name, e.g. "SNOW_UKR_2026121300_06.png": the
+ * first 8 digits are the date, the next 2 a run marker to skip, and the last part the UTC hour.
+ */
+function snowCoverTakenAt(url: string): string | null {
+  const name = url.split(/[?#]/)[0].split('/').pop() ?? ''
+  const match = /_(\d{8})\d{2}_(\d{2})\.\w+$/.exec(name)
+  if (!match) return null
+  const date = match[1]
+  return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}T${match[2]}:00:00Z`
+}
+
+/**
+ * The snow cover map (SNOW_UKR in pogoda.by's static-fact maps). Its file name holds the UTC hour
+ * the map covers, so the time is read from the URL. Never cached. Rejects with a 404 HttpError when
+ * there is none.
+ */
+export async function fetchSnowCoverImage(signal?: AbortSignal): Promise<WeatherImage> {
+  const image = await getJson<WeatherImage>('/api/weather/snow-cover', {}, signal)
+  return { ...image, takenAt: image.takenAt ?? snowCoverTakenAt(image.url) }
 }
 
 /** The precipitation map of Belarus (RB_PRC_SYN). Never cached. Rejects with a 404 HttpError when there is none. */
