@@ -1,0 +1,28 @@
+.weather-condition-icon {
+  flex: none;
+}
+
+.weather-condition-icon--clear,
+.weather-condition-icon--partly {
+  color: var(--app-weather-sun);
+}
+
+.weather-condition-icon--cloudy,
+.weather-condition-icon--fog,
+.weather-condition-icon--wind {
+  color: var(--app-weather-cloud);
+}
+
+.weather-condition-icon--rain,
+.weather-condition-icon--sleet {
+  color: var(--app-weather-rain);
+}
+
+.weather-condition-icon--snow,
+.weather-condition-icon--hail {
+  color: var(--app-weather-snow);
+}
+
+.weather-condition-icon--thunder {
+  color: var(--app-weather-thunder);
+}

@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import { type StationForecast, fetchStationForecast } from '../../api/weather.ts'
 import { formatDateTime, formatHumidity, formatTemperature, formatWeekdayDate } from '../../utils/format.ts'
+import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays } from '../../weather/forecastDays.ts'
 import { useShownWeather } from '../../weather/useShownWeather.ts'
 import './WeatherWidget.scss'
@@ -54,7 +55,10 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
             <li key={day.date} className="weather-widget-forecast-day">
               <span className="weather-widget-forecast-when">
                 <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                <span className="weather-widget-forecast-description">{day.description || '—'}</span>
+                <span className="weather-widget-forecast-description">
+                  <WeatherConditionIcon condition={day.description} />
+                  {day.description || '—'}
+                </span>
               </span>
               <span className="weather-widget-forecast-temp">
                 <span className="app-visually-hidden">Temperature </span>

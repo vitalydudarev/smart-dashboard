@@ -2,6 +2,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useS
 import type { ForecastRecord } from '../../api/weather.ts'
 import { valueTicks } from '../../utils/chart.ts'
 import { formatDateTime, formatInstantTime, formatInstantWeekdayDate, formatTemperature } from '../../utils/format.ts'
+import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import './WeatherForecastChart.scss'
 
 const margin = { top: 20, right: 16, bottom: 42, left: 38 }
@@ -263,7 +264,10 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
               <span className="weather-chart-tooltip-value">{temperature(activeRecord.temp)}</span>
             </span>
             {activeRecord.description && (
-              <span className="weather-chart-tooltip-description">{activeRecord.description}</span>
+              <span className="weather-chart-tooltip-description">
+                <WeatherConditionIcon condition={activeRecord.description} size={16} />
+                {activeRecord.description}
+              </span>
             )}
           </div>
         )}

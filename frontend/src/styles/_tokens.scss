@@ -67,6 +67,13 @@
   /* Forecast chart series */
   --app-chart-temp: #ea580c;
 
+  /* Weather condition icons */
+  --app-weather-sun: #d97706;
+  --app-weather-cloud: #64748b;
+  --app-weather-rain: #0284c7;
+  --app-weather-snow: #0ea5e9;
+  --app-weather-thunder: #ca8a04;
+
   --app-focus-ring: 0 0 0 2px var(--app-surface), 0 0 0 4px var(--app-accent);
 
   --app-shadow-sm: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
@@ -105,6 +112,12 @@
   --app-warning-soft: #2a1f06;
 
   --app-chart-temp: #fb923c;
+
+  --app-weather-sun: #fbbf24;
+  --app-weather-cloud: #9aa2ad;
+  --app-weather-rain: #38bdf8;
+  --app-weather-snow: #7dd3fc;
+  --app-weather-thunder: #facc15;
 
   --app-shadow-sm: 0 1px 2px rgb(0 0 0 / 40%);
   --app-shadow: 0 2px 6px rgb(0 0 0 / 45%);

@@ -199,6 +199,9 @@
 }
 
 .weather-widget-forecast-description {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
   color: var(--app-fg-muted);
   font-size: var(--app-text-sm);
 }

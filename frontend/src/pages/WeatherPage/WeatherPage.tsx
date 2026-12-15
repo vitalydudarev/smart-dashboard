@@ -30,6 +30,7 @@ import {
   formatWeekdayDate,
 } from '../../utils/format.ts'
 import { currentPosition } from '../../utils/geolocation.ts'
+import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays } from '../../weather/forecastDays.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
 import WeatherForecastChart from './WeatherForecastChart.tsx'
@@ -408,6 +409,7 @@ function ForecastPanel({
                                 <div className="weather-forecast-when">
                                   <time dateTime={record.date}>{formatInstantTime(record.date)}</time>
                                   <span className="weather-forecast-description">
+                                    <WeatherConditionIcon condition={record.description} />
                                     {record.description || '—'}
                                   </span>
                                 </div>
@@ -424,7 +426,10 @@ function ForecastPanel({
                         <li key={day.date} className="weather-forecast-day">
                           <div className="weather-forecast-when">
                             <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                            <span className="weather-forecast-description">{day.description || '—'}</span>
+                            <span className="weather-forecast-description">
+                              <WeatherConditionIcon condition={day.description} />
+                              {day.description || '—'}
+                            </span>
                           </div>
                           <span className="weather-forecast-temp">
                             <span className="app-visually-hidden">Temperature </span>
