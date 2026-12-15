@@ -184,14 +184,13 @@ func (c *pogodaClient) meteo10min(ctx context.Context) ([]pogodaMeteoStation, er
 	return stations, c.get(ctx, "/maps/meteo-10min", nil, &stations)
 }
 
-// pogodaForecastStep is one forecast record, every 12 or 6 hours. When it applies is ccc, or
+// pogodaForecastStep is one forecast record, every 12, 6 or 1 hours. When it applies is ccc, or
 // ADVANCE_TIME hours into DATES's day on responses that do not carry ccc.
 type pogodaForecastStep struct {
 	ValidAt     pogodaTime     `json:"ccc"`
 	Date        pogodaWallTime `json:"DATES"`
 	AdvanceTime int            `json:"ADVANCE_TIME"`
-	TempMin     *float64       `json:"TMP_MIN"`
-	TempMax     *float64       `json:"TMP_MAX"`
+	Temp        *float64       `json:"TMP"`
 	TypeWeather *string        `json:"TypeWeather"`
 }
 
@@ -219,6 +218,11 @@ func (c *pogodaClient) forecast(ctx context.Context, station int) (map[string]ma
 // is the station's UTC offset.
 func (c *pogodaClient) detailedForecast(ctx context.Context, station int) (map[string]map[string]pogodaForecastStep, error) {
 	return c.numericForecast(ctx, "/numeric-weather/6/"+strconv.Itoa(station)+"/3")
+}
+
+// twoDayForecast returns a station's 2-day numeric forecast in hourly steps.
+func (c *pogodaClient) twoDayForecast(ctx context.Context, station int) (map[string]map[string]pogodaForecastStep, error) {
+	return c.numericForecast(ctx, "/numeric-weather/2/"+strconv.Itoa(station))
 }
 
 func (c *pogodaClient) numericForecast(ctx context.Context, path string) (map[string]map[string]pogodaForecastStep, error) {
@@ -541,25 +545,38 @@ func distanceKm(lat1, lng1, lat2, lng2 float64) float64 {
 type ForecastRecord struct {
 	// When the record applies, in UTC.
 	ValidAt time.Time
-	// TMP_MIN and TMP_MAX for the record's period; nil when the forecast has none.
-	TempMin, TempMax *float64
+	// Degrees Celsius at that time; nil when the forecast has none.
+	Temp *float64
 	// The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown.
 	Description string
 }
 
+// forecastKind selects which numeric forecast a station is asked for.
+type forecastKind int
+
+const (
+	forecastTwelveHourly forecastKind = iota
+	forecastSixHourly
+	forecastHourly
+)
+
 // forecast returns a station's 12-hourly forecast records, earliest first. It is not cached:
 // forecasts are revised during the day. errUnknownStation means there is no such station.
 func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastRecord, error) {
-	return s.stationForecast(ctx, id, false)
+	return s.stationForecast(ctx, id, forecastTwelveHourly)
 }
 
-// detailedForecast returns a station's 6-day forecast records in 6-hour steps, earliest first. It
-// is not cached either. errUnknownStation means there is no such station.
+// detailedForecast returns a station's 6-day forecast records in 6-hour steps, earliest first.
 func (s *weatherService) detailedForecast(ctx context.Context, id int) ([]ForecastRecord, error) {
-	return s.stationForecast(ctx, id, true)
+	return s.stationForecast(ctx, id, forecastSixHourly)
 }
 
-func (s *weatherService) stationForecast(ctx context.Context, id int, detailed bool) ([]ForecastRecord, error) {
+// twoDayForecast returns a station's 2-day forecast records in hourly steps, earliest first.
+func (s *weatherService) twoDayForecast(ctx context.Context, id int) ([]ForecastRecord, error) {
+	return s.stationForecast(ctx, id, forecastHourly)
+}
+
+func (s *weatherService) stationForecast(ctx context.Context, id int, kind forecastKind) ([]ForecastRecord, error) {
 	stations, err := s.stations(ctx)
 	if err != nil {
 		return nil, err
@@ -569,9 +586,12 @@ func (s *weatherService) stationForecast(ctx context.Context, id int, detailed b
 	}
 
 	var byDay map[string]map[string]pogodaForecastStep
-	if detailed {
+	switch kind {
+	case forecastSixHourly:
 		byDay, err = s.client.detailedForecast(ctx, id)
-	} else {
+	case forecastHourly:
+		byDay, err = s.client.twoDayForecast(ctx, id)
+	default:
 		byDay, err = s.client.forecast(ctx, id)
 	}
 	if err != nil {
@@ -594,7 +614,7 @@ func forecastRecords(byDay map[string]map[string]pogodaForecastStep) []ForecastR
 			if validAt.IsZero() {
 				continue
 			}
-			record := ForecastRecord{ValidAt: validAt, TempMin: step.TempMin, TempMax: step.TempMax}
+			record := ForecastRecord{ValidAt: validAt, Temp: step.Temp}
 			if step.TypeWeather != nil {
 				record.Description = *step.TypeWeather
 			}

@@ -203,19 +203,8 @@
   font-size: var(--app-text-sm);
 }
 
-.weather-widget-forecast-temps {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
+.weather-widget-forecast-temp {
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.weather-widget-forecast-max {
-  font-weight: 600;
-}
-
-.weather-widget-forecast-min {
-  color: var(--app-fg-muted);
-  font-size: var(--app-text-sm);
 }

@@ -26,12 +26,12 @@ const fakeCities = `{
 // (ccc) rather than the keys order them.
 const fakeForecast = `{
 "Mon Nov 09 2026 00:00:00 GMT+0000 (Coordinated Universal Time)":{
- "12":{"ccc":"2026-11-09T12:00:00.000Z","DATES":"2026-11-09T00:00:00.000Z","ADVANCE_TIME":12,"TMP_MIN":-1,"TMP_MAX":2,"TypeWeather":"Ясно"},
- "0":{"ccc":"2026-11-09T00:00:00.000Z","DATES":"2026-11-09T00:00:00.000Z","ADVANCE_TIME":0,"TMP_MIN":-3.5,"TMP_MAX":0,"TypeWeather":"Туман"}
+ "12":{"ccc":"2026-11-09T12:00:00.000Z","DATES":"2026-11-09T00:00:00.000Z","ADVANCE_TIME":12,"TMP":1,"TypeWeather":"Ясно"},
+ "0":{"ccc":"2026-11-09T00:00:00.000Z","DATES":"2026-11-09T00:00:00.000Z","ADVANCE_TIME":0,"TMP":-2.5,"TypeWeather":"Туман"}
 },
 "Sun Nov 08 2026 00:00:00 GMT+0000 (Coordinated Universal Time)":{
- "0":{"ccc":"2026-11-08T00:00:00.000Z","DATES":"2026-11-08T00:00:00.000Z","ADVANCE_TIME":0,"TMP_MIN":2.7,"TMP_MAX":3.3,"TypeWeather":"Облачно"},
- "12":{"ccc":"2026-11-08T12:00:00.000Z","DATES":"2026-11-08T00:00:00.000Z","ADVANCE_TIME":12,"TMP_MIN":3.1,"TMP_MAX":5.6,"TypeWeather":"Переменная облачность"}
+ "0":{"ccc":"2026-11-08T00:00:00.000Z","DATES":"2026-11-08T00:00:00.000Z","ADVANCE_TIME":0,"TMP":3,"TypeWeather":"Облачно"},
+ "12":{"ccc":"2026-11-08T12:00:00.000Z","DATES":"2026-11-08T00:00:00.000Z","ADVANCE_TIME":12,"TMP":4.5,"TypeWeather":"Переменная облачность"}
 }
 }`
 
@@ -39,10 +39,20 @@ const fakeForecast = `{
 // Belarus offset written as "-03:00"; the wall-clock times are the UTC model times.
 const fakeDetailedForecast = `{
 "2026-11-08T12:00:00.000-03:00":{
- "30":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":30,"TMP_MIN":-2,"TMP_MAX":0,"TypeWeather":"Дождь"},
- "12":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":12,"TMP_MIN":1,"TMP_MAX":3,"TypeWeather":"Облачно"},
- "24":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":24,"TMP_MIN":1.5,"TMP_MAX":3.5,"TypeWeather":"Ясно"},
- "18":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":18,"TMP_MIN":0,"TMP_MAX":2,"TypeWeather":"Туман"}
+ "30":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":30,"TMP":-1,"TypeWeather":"Дождь"},
+ "12":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":12,"TMP":2,"TypeWeather":"Облачно"},
+ "24":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":24,"TMP":2.5,"TypeWeather":"Ясно"},
+ "18":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":18,"TMP":1,"TypeWeather":"Туман"}
+}
+}`
+
+// Four hourly records, listed out of order; the first has no weather.
+const fakeTwoDayForecast = `{
+"Tue Dec 15 2026 00:00:00 GMT+0000 (Coordinated Universal Time)":{
+ "2":{"DATES":"2026-12-15T00:00:00.000Z","ADVANCE_TIME":2,"TMP":-5,"TypeWeather":"Облачно"},
+ "0":{"DATES":"2026-12-15T00:00:00.000Z","ADVANCE_TIME":0,"TMP":-4,"TypeWeather":null},
+ "3":{"DATES":"2026-12-15T00:00:00.000Z","ADVANCE_TIME":3,"TMP":-6,"TypeWeather":"Возможен снег"},
+ "1":{"DATES":"2026-12-15T00:00:00.000Z","ADVANCE_TIME":1,"TMP":-4.5,"TypeWeather":"Облачно"}
 }
 }`
 
@@ -59,6 +69,7 @@ type fakePogoda struct {
 	factRequests             atomic.Int32
 	forecastRequests         atomic.Int32
 	detailedForecastRequests atomic.Int32
+	twoDayForecastRequests   atomic.Int32
 	failCities               atomic.Bool
 	// Replace the radar and satellite lists when set.
 	radars, satellites string
@@ -93,6 +104,18 @@ func (f *fakePogoda) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{}`)
 		default:
 			fmt.Fprint(w, fakeDetailedForecast)
+		}
+		return
+	}
+	if station, ok := strings.CutPrefix(r.URL.Path, "/numeric-weather/2/"); ok {
+		f.twoDayForecastRequests.Add(1)
+		switch {
+		case f.failing[station]:
+			http.Error(w, "down", http.StatusInternalServerError)
+		case f.empty[station]:
+			fmt.Fprint(w, `{}`)
+		default:
+			fmt.Fprint(w, fakeTwoDayForecast)
 		}
 		return
 	}
@@ -309,20 +332,20 @@ func TestStationForecast(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	at := func(day, hour int) time.Time { return time.Date(2026, 11, day, hour, 0, 0, 0, time.UTC) }
 	want := []forecastRecordJSON{
-		{Date: at(8, 0), TempMin: f(2.7), TempMax: f(3.3), Description: "Облачно"},
-		{Date: at(8, 12), TempMin: f(3.1), TempMax: f(5.6), Description: "Переменная облачность"},
-		{Date: at(9, 0), TempMin: f(-3.5), TempMax: f(0), Description: "Туман"},
-		{Date: at(9, 12), TempMin: f(-1), TempMax: f(2), Description: "Ясно"},
+		{Date: at(8, 0), Temp: f(3), Description: "Облачно"},
+		{Date: at(8, 12), Temp: f(4.5), Description: "Переменная облачность"},
+		{Date: at(9, 0), Temp: f(-2.5), Description: "Туман"},
+		{Date: at(9, 12), Temp: f(1), Description: "Ясно"},
 	}
 	if len(got.Records) != len(want) {
 		t.Fatalf("got %d records, want %d: %+v", len(got.Records), len(want), got.Records)
 	}
 	for i, record := range got.Records {
 		w := want[i]
-		if !record.Date.Equal(w.Date) || *record.TempMin != *w.TempMin || *record.TempMax != *w.TempMax || record.Description != w.Description {
-			t.Errorf("record %d = %s (min %v, max %v, %q), want %s (min %v, max %v, %q)",
-				i, record.Date.Format(time.RFC3339), *record.TempMin, *record.TempMax, record.Description,
-				w.Date.Format(time.RFC3339), *w.TempMin, *w.TempMax, w.Description)
+		if !record.Date.Equal(w.Date) || *record.Temp != *w.Temp || record.Description != w.Description {
+			t.Errorf("record %d = %s (%v, %q), want %s (%v, %q)",
+				i, record.Date.Format(time.RFC3339), *record.Temp, record.Description,
+				w.Date.Format(time.RFC3339), *w.Temp, w.Description)
 		}
 	}
 
@@ -361,20 +384,20 @@ func TestStationDetailedForecast(t *testing.T) {
 	f := func(v float64) *float64 { return &v }
 	at := func(day, hour int) time.Time { return time.Date(2026, 11, day, hour, 0, 0, 0, time.UTC) }
 	want := []forecastRecordJSON{
-		{Date: at(8, 12), TempMin: f(1), TempMax: f(3), Description: "Облачно"},
-		{Date: at(8, 18), TempMin: f(0), TempMax: f(2), Description: "Туман"},
-		{Date: at(9, 0), TempMin: f(1.5), TempMax: f(3.5), Description: "Ясно"},
-		{Date: at(9, 6), TempMin: f(-2), TempMax: f(0), Description: "Дождь"},
+		{Date: at(8, 12), Temp: f(2), Description: "Облачно"},
+		{Date: at(8, 18), Temp: f(1), Description: "Туман"},
+		{Date: at(9, 0), Temp: f(2.5), Description: "Ясно"},
+		{Date: at(9, 6), Temp: f(-1), Description: "Дождь"},
 	}
 	if len(got.Records) != len(want) {
 		t.Fatalf("got %d records, want %d: %+v", len(got.Records), len(want), got.Records)
 	}
 	for i, record := range got.Records {
 		w := want[i]
-		if !record.Date.Equal(w.Date) || *record.TempMin != *w.TempMin || *record.TempMax != *w.TempMax || record.Description != w.Description {
-			t.Errorf("record %d = %s (min %v, max %v, %q), want %s (min %v, max %v, %q)",
-				i, record.Date.Format(time.RFC3339), *record.TempMin, *record.TempMax, record.Description,
-				w.Date.Format(time.RFC3339), *w.TempMin, *w.TempMax, w.Description)
+		if !record.Date.Equal(w.Date) || *record.Temp != *w.Temp || record.Description != w.Description {
+			t.Errorf("record %d = %s (%v, %q), want %s (%v, %q)",
+				i, record.Date.Format(time.RFC3339), *record.Temp, record.Description,
+				w.Date.Format(time.RFC3339), *w.Temp, w.Description)
 		}
 	}
 
@@ -383,6 +406,61 @@ func TestStationDetailedForecast(t *testing.T) {
 		"/api/weather/stations/99/forecast/detailed":    http.StatusNotFound,   // does not exist
 		"/api/weather/stations/abc/forecast/detailed":   http.StatusBadRequest, // not an id
 		"/api/weather/stations/26759/forecast/detailed": http.StatusBadGateway, // upstream fails
+	} {
+		if code := get(t, handler, target, nil); code != want {
+			t.Errorf("%s: status = %d, want %d", target, code, want)
+		}
+	}
+}
+
+func TestStationTwoDayForecast(t *testing.T) {
+	fake := &fakePogoda{
+		failing: map[string]bool{"26759": true},
+		empty:   map[string]bool{"10384": true},
+	}
+	handler := newWeatherTestServer(t, fake)
+
+	var got forecastResponse
+	for range 2 {
+		if code := get(t, handler, "/api/weather/stations/26850/forecast/2-days", &got); code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", code)
+		}
+	}
+	if n := fake.twoDayForecastRequests.Load(); n != 2 {
+		t.Errorf("2-day forecast requested %d times, want 2 (no caching)", n)
+	}
+	if n := fake.forecastRequests.Load(); n != 0 {
+		t.Errorf("12-hour forecast requested %d times, want 0", n)
+	}
+	if n := fake.detailedForecastRequests.Load(); n != 0 {
+		t.Errorf("6-hour forecast requested %d times, want 0", n)
+	}
+
+	f := func(v float64) *float64 { return &v }
+	at := func(hour int) time.Time { return time.Date(2026, 12, 15, hour, 0, 0, 0, time.UTC) }
+	want := []forecastRecordJSON{
+		{Date: at(0), Temp: f(-4)},
+		{Date: at(1), Temp: f(-4.5), Description: "Облачно"},
+		{Date: at(2), Temp: f(-5), Description: "Облачно"},
+		{Date: at(3), Temp: f(-6), Description: "Возможен снег"},
+	}
+	if len(got.Records) != len(want) {
+		t.Fatalf("got %d records, want %d: %+v", len(got.Records), len(want), got.Records)
+	}
+	for i, record := range got.Records {
+		w := want[i]
+		if !record.Date.Equal(w.Date) || *record.Temp != *w.Temp || record.Description != w.Description {
+			t.Errorf("record %d = %s (%v, %q), want %s (%v, %q)",
+				i, record.Date.Format(time.RFC3339), *record.Temp, record.Description,
+				w.Date.Format(time.RFC3339), *w.Temp, w.Description)
+		}
+	}
+
+	for target, want := range map[string]int{
+		"/api/weather/stations/10384/forecast/2-days": http.StatusNotFound,   // empty forecast
+		"/api/weather/stations/99/forecast/2-days":    http.StatusNotFound,   // does not exist
+		"/api/weather/stations/abc/forecast/2-days":   http.StatusBadRequest, // not an id
+		"/api/weather/stations/26759/forecast/2-days": http.StatusBadGateway, // upstream fails
 	} {
 		if code := get(t, handler, target, nil); code != want {
 			t.Errorf("%s: status = %d, want %d", target, code, want)
@@ -500,20 +578,19 @@ func TestForecastRecords(t *testing.T) {
 		}
 		return d
 	}
-	step := func(t *testing.T, ccc, dates string, advance int, lo, hi float64, weather *string) pogodaForecastStep {
+	step := func(t *testing.T, ccc, dates string, advance int, temp float64, weather *string) pogodaForecastStep {
 		t.Helper()
 		return pogodaForecastStep{
 			ValidAt:     parse(t, ccc),
 			Date:        parseWall(t, dates),
 			AdvanceTime: advance,
-			TempMin:     f(lo),
-			TempMax:     f(hi),
+			Temp:        f(temp),
 			TypeWeather: weather,
 		}
 	}
 	type record struct {
 		at, description string
-		lo, hi          float64
+		temp            float64
 	}
 	check := func(t *testing.T, got []ForecastRecord, want []record) {
 		t.Helper()
@@ -522,8 +599,8 @@ func TestForecastRecords(t *testing.T) {
 		}
 		for i, w := range want {
 			g := got[i]
-			if g.ValidAt.Format(time.RFC3339) != w.at || *g.TempMin != w.lo || *g.TempMax != w.hi || g.Description != w.description {
-				t.Errorf("record %d = %s %v..%v %q, want %+v", i, g.ValidAt.Format(time.RFC3339), *g.TempMin, *g.TempMax, g.Description, w)
+			if g.ValidAt.Format(time.RFC3339) != w.at || *g.Temp != w.temp || g.Description != w.description {
+				t.Errorf("record %d = %s %v %q, want %+v", i, g.ValidAt.Format(time.RFC3339), *g.Temp, g.Description, w)
 			}
 		}
 	}
@@ -532,15 +609,15 @@ func TestForecastRecords(t *testing.T) {
 		weather := "Ясно"
 		got := forecastRecords(map[string]map[string]pogodaForecastStep{
 			"Mon Nov 09 2026 00:00:00 GMT+0000 (Coordinated Universal Time)": {
-				"12": step(t, "2026-11-09T12:00:00.000Z", "2026-11-09T00:00:00.000Z", 12, -1, 4, &weather),
+				"12": step(t, "2026-11-09T12:00:00.000Z", "2026-11-09T00:00:00.000Z", 12, 1, &weather),
 			},
 			"Sun Nov 08 2026 00:00:00 GMT+0000 (Coordinated Universal Time)": {
-				"0": step(t, "2026-11-08T00:00:00.000Z", "2026-11-08T00:00:00.000Z", 0, 1, 3, nil),
+				"0": step(t, "2026-11-08T00:00:00.000Z", "2026-11-08T00:00:00.000Z", 0, -2, nil),
 			},
 		})
 		check(t, got, []record{
-			{"2026-11-08T00:00:00Z", "", 1, 3},
-			{"2026-11-09T12:00:00Z", "Ясно", -1, 4},
+			{"2026-11-08T00:00:00Z", "", -2},
+			{"2026-11-09T12:00:00Z", "Ясно", 1},
 		})
 	})
 
@@ -548,40 +625,40 @@ func TestForecastRecords(t *testing.T) {
 		const issued = "2026-11-08T00:00:00.000Z"
 		got := forecastRecords(map[string]map[string]pogodaForecastStep{
 			"Sun Nov 08 2026 00:00:00 GMT+0000 (Coordinated Universal Time)": {
-				"12": step(t, "", issued, 12, 2, 5, nil),
-				"24": step(t, "", issued, 24, -2, 0, nil),
+				"12": step(t, "", issued, 12, 2, nil),
+				"24": step(t, "", issued, 24, -2, nil),
 			},
 		})
 		check(t, got, []record{
-			{"2026-11-08T12:00:00Z", "", 2, 5},
-			{"2026-11-09T00:00:00Z", "", -2, 0},
+			{"2026-11-08T12:00:00Z", "", 2},
+			{"2026-11-09T00:00:00Z", "", -2},
 		})
 	})
 
 	t.Run("skips records without a time", func(t *testing.T) {
 		got := forecastRecords(map[string]map[string]pogodaForecastStep{
 			"Sun Nov 08 2026 00:00:00 GMT+0000 (Coordinated Universal Time)": {
-				"0":  step(t, "", "", 12, 1, 3, nil),
-				"12": step(t, "2026-11-08T12:00:00.000Z", "", 0, 2, 5, nil),
+				"0":  step(t, "", "", 12, 1, nil),
+				"12": step(t, "2026-11-08T12:00:00.000Z", "", 0, 2, nil),
 			},
 		})
 		check(t, got, []record{
-			{"2026-11-08T12:00:00Z", "", 2, 5},
+			{"2026-11-08T12:00:00Z", "", 2},
 		})
 	})
 
 	t.Run("keeps the wall clock of detailed forecast dates", func(t *testing.T) {
 		got := forecastRecords(map[string]map[string]pogodaForecastStep{
 			"2026-11-08T12:00:00.000-03:00": {
-				"18": step(t, "", "2026-11-08T12:00:00.000-03:00", 18, 0, 2, nil),
-				"24": step(t, "", "2026-11-08T12:00:00.000-03:00", 24, 2, 4, nil),
-				"12": step(t, "", "2026-11-08T12:00:00.000-03:00", 12, 1, 3, nil),
+				"18": step(t, "", "2026-11-08T12:00:00.000-03:00", 18, 0, nil),
+				"24": step(t, "", "2026-11-08T12:00:00.000-03:00", 24, 2, nil),
+				"12": step(t, "", "2026-11-08T12:00:00.000-03:00", 12, 1, nil),
 			},
 		})
 		check(t, got, []record{
-			{"2026-11-08T12:00:00Z", "", 1, 3},
-			{"2026-11-08T18:00:00Z", "", 0, 2},
-			{"2026-11-09T00:00:00Z", "", 2, 4},
+			{"2026-11-08T12:00:00Z", "", 1},
+			{"2026-11-08T18:00:00Z", "", 0},
+			{"2026-11-09T00:00:00Z", "", 2},
 		})
 	})
 }

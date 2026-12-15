@@ -39,10 +39,12 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
 - `GET /api/weather/stations/26850?lat=53.9&lng=27.56` – the latest observation at one station
   (`404` when the station is unknown or has no current observation)
 - `GET /api/weather/stations/26850/forecast` – one station's forecast as 12-hourly records, each
-  with its date and time, the lowest and highest temperature for its period, and the weather
+  with its date and time, the temperature and the weather
   (`404` when the station is unknown or has no forecast)
 - `GET /api/weather/stations/26850/forecast/detailed` – the same for the 6-day forecast in
   6-hour steps (`404` when the station is unknown or has no forecast)
+- `GET /api/weather/stations/26850/forecast/2-days` – the same for the 2-day forecast in
+  hourly steps (`404` when the station is unknown or has no forecast)
 - `GET /api/weather/radar` – the URL of the Minsk radar's (`UMMN`) latest map on pogoda.by
 - `GET /api/weather/satellite` – the URL of the latest satellite image of channel `012` on pogoda.by
 - `GET /api/weather/snow-cover`, `GET /api/weather/precipitation/belarus`,
@@ -67,8 +69,9 @@ browser for the viewer's location (falling back to Minsk) and refreshes every 5 
 opens `/weather`, which lists every station nearest first, with a search box; each row loads its
 weather when it scrolls into view. Observations are cached for 5 minutes. The forecast for the selected
 row (the first one until another is clicked) sits beside the list, which then takes its height;
-the forecast panel switches between the default "6 days" 12-hourly forecast and "6 days detailed"
-with every 6-hourly record listed under its day and plotted in the chart; forecasts are never cached.
+the forecast panel switches between the default "6 days" 12-hourly forecast, a "2 days" hourly
+forecast, and "6 days detailed" in 6-hour steps, with every record listed under its day and plotted
+in the chart; forecasts are never cached.
 Under both is a grid of the latest maps — radar, satellite, current weather,
 snow cover and precipitation — each opening full size when clicked. Their image lists are never cached
 either.

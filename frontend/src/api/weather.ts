@@ -56,9 +56,8 @@ export function fetchStationWeather(id: number, coords: Coordinates | null, sign
 export interface ForecastRecord {
   /** When the record applies, as an ISO 8601 timestamp. */
   date: string
-  /** Degrees Celsius for the record's period; null when the forecast has none. */
-  tempMin: number | null
-  tempMax: number | null
+  /** Degrees Celsius at that time; null when the forecast has none. */
+  temp: number | null
   /** The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown. */
   description: string
 }
@@ -78,6 +77,11 @@ export function fetchStationForecast(id: number, signal?: AbortSignal): Promise<
 /** One station's 6-day forecast in 6-hour steps. Never cached. Rejects with a 404 HttpError when the station has none. */
 export function fetchStationDetailedForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
   return getJson(`/api/weather/stations/${id}/forecast/detailed`, {}, signal)
+}
+
+/** One station's 2-day forecast in hourly steps. Never cached. Rejects with a 404 HttpError when the station has none. */
+export function fetchStationTwoDayForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
+  return getJson(`/api/weather/stations/${id}/forecast/2-days`, {}, signal)
 }
 
 /** The latest radar map or satellite image. */

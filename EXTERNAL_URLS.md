@@ -26,6 +26,7 @@ Base URL: `https://pogoda.by/api/v2` — `pogodaBaseURL` in [backend/pogoda.go](
 | `https://pogoda.by/api/v2/maps/meteo-10min` | — | `meteo10min` | `GET /api/weather/map` |
 | `https://pogoda.by/api/v2/numeric-weather/12/{station}` | — | `forecast` | `GET /api/weather/stations/{id}/forecast` |
 | `https://pogoda.by/api/v2/numeric-weather/6/{station}/3` | — | `detailedForecast` | `GET /api/weather/stations/{id}/forecast/detailed` |
+| `https://pogoda.by/api/v2/numeric-weather/2/{station}` | — | `twoDayForecast` | `GET /api/weather/stations/{id}/forecast/2-days` |
 | `https://pogoda.by/api/v2/radar/last` | — | `radars` | `GET /api/weather/radar` |
 | `https://pogoda.by/api/v2/satellite` | — | `satellites` | `GET /api/weather/satellite` |
 | `https://pogoda.by/api/v2/maps/static-fact` | — | `staticFacts` | `GET /api/weather/snow-cover` (`SNOW_UKR`), `GET /api/weather/precipitation/belarus` (`RB_PRC_SYN`), `GET /api/weather/precipitation/region` (`RB_PRC`) |

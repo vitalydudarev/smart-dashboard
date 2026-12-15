@@ -38,6 +38,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/weather/stations/{id}", s.handleStationWeather)
 	mux.HandleFunc("GET /api/weather/stations/{id}/forecast", s.handleStationForecast)
 	mux.HandleFunc("GET /api/weather/stations/{id}/forecast/detailed", s.handleStationDetailedForecast)
+	mux.HandleFunc("GET /api/weather/stations/{id}/forecast/2-days", s.handleStationTwoDayForecast)
 	mux.HandleFunc("GET /api/weather/map", s.handleWeatherMap)
 	mux.HandleFunc("GET /api/weather/radar", s.handleWeatherImage((*weatherService).radarImage))
 	mux.HandleFunc("GET /api/weather/satellite", s.handleWeatherImage((*weatherService).satelliteImage))
@@ -123,9 +124,8 @@ type forecastResponse struct {
 type forecastRecordJSON struct {
 	// When the record applies, as an ISO 8601 timestamp.
 	Date time.Time `json:"date"`
-	// Degrees Celsius for the record's period; null when the forecast has none.
-	TempMin *float64 `json:"tempMin"`
-	TempMax *float64 `json:"tempMax"`
+	// Degrees Celsius at that time; null when the forecast has none.
+	Temp *float64 `json:"temp"`
 	// The weather at that time, e.g. "Облачно"; empty when unknown.
 	Description string `json:"description"`
 }
@@ -308,15 +308,20 @@ func (s *server) handleStationWeather(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/weather/stations/26850/forecast
 func (s *server) handleStationForecast(w http.ResponseWriter, r *http.Request) {
-	s.writeStationForecast(w, r, false)
+	s.writeStationForecast(w, r, forecastTwelveHourly)
 }
 
 // GET /api/weather/stations/26850/forecast/detailed: the 6-day forecast in 6-hour steps.
 func (s *server) handleStationDetailedForecast(w http.ResponseWriter, r *http.Request) {
-	s.writeStationForecast(w, r, true)
+	s.writeStationForecast(w, r, forecastSixHourly)
 }
 
-func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, detailed bool) {
+// GET /api/weather/stations/26850/forecast/2-days: the 2-day forecast in hourly steps.
+func (s *server) handleStationTwoDayForecast(w http.ResponseWriter, r *http.Request) {
+	s.writeStationForecast(w, r, forecastHourly)
+}
+
+func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, kind forecastKind) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "station id must be a number")
@@ -326,12 +331,7 @@ func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, de
 		return
 	}
 
-	var records []ForecastRecord
-	if detailed {
-		records, err = s.weather.detailedForecast(r.Context(), id)
-	} else {
-		records, err = s.weather.forecast(r.Context(), id)
-	}
+	records, err := s.weather.stationForecast(r.Context(), id, kind)
 	if err != nil {
 		s.writeWeatherError(w, err)
 		return
@@ -341,8 +341,7 @@ func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, de
 	for i, record := range records {
 		body.Records[i] = forecastRecordJSON{
 			Date:        record.ValidAt,
-			TempMin:     record.TempMin,
-			TempMax:     record.TempMax,
+			Temp:        record.Temp,
 			Description: record.Description,
 		}
 	}

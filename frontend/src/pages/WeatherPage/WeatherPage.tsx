@@ -17,6 +17,7 @@ import {
   fetchSnowCoverImage,
   fetchStationDetailedForecast,
   fetchStationForecast,
+  fetchStationTwoDayForecast,
   fetchStationWeather,
   fetchWeatherStations,
 } from '../../api/weather.ts'
@@ -57,8 +58,8 @@ type ForecastState =
 /** Whether the forecast panel shows the days as rows or as a temperature chart. */
 type ForecastView = 'list' | 'chart'
 
-/** Which forecast the panel shows: the default 6 days or the same span in 6-hour detail. */
-type ForecastRange = 'days' | 'detailed'
+/** Which forecast the panel shows: 2 days hourly, the default 6 days, or 6 days in 6-hour detail. */
+type ForecastRange = 'twoDays' | 'days' | 'detailed'
 
 type ImageState =
   | { status: 'loading' }
@@ -248,7 +249,7 @@ function ForecastPanel({
   onViewChange: (view: ForecastView) => void
   range: ForecastRange
   onRangeChange: (range: ForecastRange) => void
-  /** Natural pane height of the "6 days" range, so the detailed list scrolls within the same panel height. */
+  /** Natural pane height of the "6 days" range, so the longer record lists scroll within the same panel height. */
   daysHeight: number | null
   onDaysHeightChange: (height: number) => void
 }) {
@@ -258,7 +259,12 @@ function ForecastPanel({
 
   useEffect(() => {
     const controller = new AbortController()
-    const load = range === 'detailed' ? fetchStationDetailedForecast : fetchStationForecast
+    const load =
+      range === 'detailed'
+        ? fetchStationDetailedForecast
+        : range === 'twoDays'
+          ? fetchStationTwoDayForecast
+          : fetchStationForecast
     load(station.id, controller.signal)
       .then((forecast) => {
         if (controller.signal.aborted) return
@@ -286,7 +292,8 @@ function ForecastPanel({
   const showError = state.status === 'error' && !loading
 
   // Remember how tall the default "6 days" panes naturally are, following width changes while it
-  // is shown. The detailed range uses that height and scrolls inside it instead of growing the panel.
+  // is shown. The ranges with every record listed use that height and scroll inside it instead of
+  // growing the panel.
   useLayoutEffect(() => {
     if (range !== 'days' || !forecast || loading) return
     const panes = panesRef.current
@@ -301,8 +308,9 @@ function ForecastPanel({
     return () => observer.disconnect()
   }, [range, forecast, loading, onDaysHeightChange])
 
-  // Also hold the height while switching back to "6 days", until the detailed data is replaced.
-  const constrained = range === 'detailed' || (state.status === 'loaded' && state.key.endsWith(':detailed'))
+  // Also hold the height while switching back to "6 days", until the last full list is replaced.
+  const loadedRange = state.status === 'loaded' ? (state.key.slice(state.key.lastIndexOf(':') + 1) as ForecastRange) : null
+  const constrained = range !== 'days' || (loadedRange !== null && loadedRange !== 'days')
   const fixedHeight = constrained ? daysHeight : null
   const panesClass = [
     'weather-forecast-panes',
@@ -329,6 +337,7 @@ function ForecastPanel({
           <div className="segmented weather-forecast-range" role="group" aria-label="Forecast range">
             {(
               [
+                ['twoDays', '2 days'],
                 ['days', '6 days'],
                 ['detailed', '6 days detailed'],
               ] as const
@@ -387,7 +396,7 @@ function ForecastPanel({
                 aria-hidden={view !== 'list'}
               >
                 <ol className="weather-forecast-days">
-                  {range === 'detailed'
+                  {range !== 'days'
                     ? days.map((day) => (
                         <li key={day.date} className="weather-forecast-day weather-forecast-day--group">
                           <div className="weather-forecast-day-heading">
@@ -402,16 +411,10 @@ function ForecastPanel({
                                     {record.description || '—'}
                                   </span>
                                 </div>
-                                <div className="weather-forecast-temps">
-                                  <span className="weather-forecast-max">
-                                    <span className="app-visually-hidden">High </span>
-                                    {temperature(record.tempMax)}
-                                  </span>
-                                  <span className="weather-forecast-min">
-                                    <span className="app-visually-hidden">Low </span>
-                                    {temperature(record.tempMin)}
-                                  </span>
-                                </div>
+                                <span className="weather-forecast-temp">
+                                  <span className="app-visually-hidden">Temperature </span>
+                                  {temperature(record.temp)}
+                                </span>
                               </li>
                             ))}
                           </ol>
@@ -423,16 +426,10 @@ function ForecastPanel({
                             <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
                             <span className="weather-forecast-description">{day.description || '—'}</span>
                           </div>
-                          <div className="weather-forecast-temps">
-                            <span className="weather-forecast-max">
-                              <span className="app-visually-hidden">High </span>
-                              {temperature(day.tempMax)}
-                            </span>
-                            <span className="weather-forecast-min">
-                              <span className="app-visually-hidden">Low </span>
-                              {temperature(day.tempMin)}
-                            </span>
-                          </div>
+                          <span className="weather-forecast-temp">
+                            <span className="app-visually-hidden">Temperature </span>
+                            {temperature(day.temp)}
+                          </span>
                         </li>
                       ))}
                 </ol>

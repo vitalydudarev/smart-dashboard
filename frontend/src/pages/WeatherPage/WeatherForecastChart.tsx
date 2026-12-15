@@ -11,8 +11,8 @@ const tooltipWidth = 164
 const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
 
 /**
- * The high and low temperature of every forecast record as two lines over a shaded band, with a
- * crosshair tooltip driven by the pointer or the arrow keys. Missing readings are left as gaps.
+ * The temperature of every forecast record as a line, with a crosshair tooltip driven by the
+ * pointer or the arrow keys. Missing readings are left as gaps.
  */
 function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -31,7 +31,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
 
   const width = plot.width
   const height = plot.height || minHeight
-  const hasTemperatures = records.some((record) => record.tempMax != null || record.tempMin != null)
+  const hasTemperatures = records.some((record) => record.temp != null)
 
   const chart = useMemo(() => {
     if (records.length === 0 || width === 0) return null
@@ -46,41 +46,22 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
     const x = (time: number) =>
       margin.left + (end === start ? plotWidth / 2 : ((time - start) / (end - start)) * plotWidth)
 
-    const values = records.flatMap((record) =>
-      [record.tempMin, record.tempMax].filter((value): value is number => value != null),
-    )
+    const values = records.flatMap((record) => (record.temp != null ? [record.temp] : []))
     if (values.length === 0) return null
     const { ticks: yTicks, low, high } = valueTicks(Math.min(...values), Math.max(...values), 4)
     const y = (celsius: number) => margin.top + (1 - (celsius - low) / (high - low)) * plotHeight
 
     // A gap in the readings starts a new subpath, so a line never joins across a missing record.
-    const linePath = (key: 'tempMax' | 'tempMin') => {
-      let path = ''
-      let joined = false
-      records.forEach((record, index) => {
-        const value = record[key]
-        if (value == null) {
-          joined = false
-          return
-        }
-        path += `${joined ? 'L' : 'M'}${x(times[index]).toFixed(1)},${y(value).toFixed(1)}`
-        joined = true
-      })
-      return path
-    }
-
-    // The band between the high and the low, drawn only between neighbouring records that have both.
-    let bandPath = ''
-    for (let i = 0; i + 1 < records.length; i++) {
-      const from = records[i]
-      const to = records[i + 1]
-      if (from.tempMax == null || from.tempMin == null || to.tempMax == null || to.tempMin == null) continue
-      bandPath +=
-        `M${x(times[i]).toFixed(1)},${y(from.tempMax).toFixed(1)} ` +
-        `L${x(times[i + 1]).toFixed(1)},${y(to.tempMax).toFixed(1)} ` +
-        `L${x(times[i + 1]).toFixed(1)},${y(to.tempMin).toFixed(1)} ` +
-        `L${x(times[i]).toFixed(1)},${y(from.tempMin).toFixed(1)} Z`
-    }
+    let tempPath = ''
+    let joined = false
+    records.forEach((record, index) => {
+      if (record.temp == null) {
+        joined = false
+        return
+      }
+      tempPath += `${joined ? 'L' : 'M'}${x(times[index]).toFixed(1)},${y(record.temp).toFixed(1)}`
+      joined = true
+    })
 
     // Date labels at the first record of each day, and time labels under each record; both skip
     // ticks where the labels would collide.
@@ -127,9 +108,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
       dateTicks,
       timeTicks: shownTimeTicks,
       nearest,
-      maxPath: linePath('tempMax'),
-      minPath: linePath('tempMin'),
-      bandPath,
+      tempPath,
       coldest: Math.min(...values),
       warmest: Math.max(...values),
     }
@@ -175,8 +154,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
   return (
     <div className="weather-chart">
       <div className="weather-chart-legend" aria-hidden="true">
-        <span className="weather-chart-legend-item weather-chart-legend-item--high">High</span>
-        <span className="weather-chart-legend-item weather-chart-legend-item--low">Low</span>
+        <span className="weather-chart-legend-item weather-chart-legend-item--temp">Temperature</span>
       </div>
 
       <div className="weather-chart-plot" ref={containerRef}>
@@ -186,7 +164,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
             height={height}
             role="img"
             tabIndex={0}
-            aria-label={`Forecast high and low temperatures ${span}, from ${formatTemperature(chart.coldest)} to ${formatTemperature(chart.warmest)}. Use the arrow keys to read individual records.`}
+            aria-label={`Forecast temperatures ${span}, from ${formatTemperature(chart.coldest)} to ${formatTemperature(chart.warmest)}. Use the arrow keys to read individual records.`}
             onPointerMove={handlePointerMove}
             onPointerLeave={() => setActive(null)}
             onKeyDown={handleKeyDown}
@@ -238,25 +216,15 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
               </text>
             ))}
 
-            {chart.bandPath && <path className="weather-chart-band" d={chart.bandPath} />}
-            {chart.maxPath && <path className="weather-chart-line weather-chart-line--high" d={chart.maxPath} />}
-            {chart.minPath && <path className="weather-chart-line weather-chart-line--low" d={chart.minPath} />}
+            {chart.tempPath && <path className="weather-chart-line weather-chart-line--temp" d={chart.tempPath} />}
 
             {records.map((record) => (
               <g key={record.date}>
-                {record.tempMax != null && (
+                {record.temp != null && (
                   <circle
-                    className="weather-chart-dot weather-chart-dot--high"
+                    className="weather-chart-dot weather-chart-dot--temp"
                     cx={chart.x(Date.parse(record.date))}
-                    cy={chart.y(record.tempMax)}
-                    r={3}
-                  />
-                )}
-                {record.tempMin != null && (
-                  <circle
-                    className="weather-chart-dot weather-chart-dot--low"
-                    cx={chart.x(Date.parse(record.date))}
-                    cy={chart.y(record.tempMin)}
+                    cy={chart.y(record.temp)}
                     r={3}
                   />
                 )}
@@ -291,12 +259,8 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
           >
             <span className="weather-chart-tooltip-date">{formatDateTime(activeRecord.date)}</span>
             <span className="weather-chart-tooltip-row">
-              <span className="weather-chart-key weather-chart-key--high">High</span>
-              <span className="weather-chart-tooltip-value">{temperature(activeRecord.tempMax)}</span>
-            </span>
-            <span className="weather-chart-tooltip-row">
-              <span className="weather-chart-key weather-chart-key--low">Low</span>
-              <span className="weather-chart-tooltip-value">{temperature(activeRecord.tempMin)}</span>
+              <span className="weather-chart-key">Temperature</span>
+              <span className="weather-chart-tooltip-value">{temperature(activeRecord.temp)}</span>
             </span>
             {activeRecord.description && (
               <span className="weather-chart-tooltip-description">{activeRecord.description}</span>
@@ -307,7 +271,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
 
       <div className="app-visually-hidden" aria-live="polite">
         {activeRecord &&
-          `${formatDateTime(activeRecord.date)}: high ${temperature(activeRecord.tempMax)}, low ${temperature(activeRecord.tempMin)}${activeRecord.description ? `, ${activeRecord.description}` : ''}`}
+          `${formatDateTime(activeRecord.date)}: ${temperature(activeRecord.temp)}${activeRecord.description ? `, ${activeRecord.description}` : ''}`}
       </div>
     </div>
   )

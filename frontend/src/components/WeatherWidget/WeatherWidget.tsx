@@ -56,15 +56,9 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
                 <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
                 <span className="weather-widget-forecast-description">{day.description || '—'}</span>
               </span>
-              <span className="weather-widget-forecast-temps">
-                <span className="weather-widget-forecast-max">
-                  <span className="app-visually-hidden">High </span>
-                  {temperature(day.tempMax)}
-                </span>
-                <span className="weather-widget-forecast-min">
-                  <span className="app-visually-hidden">Low </span>
-                  {temperature(day.tempMin)}
-                </span>
+              <span className="weather-widget-forecast-temp">
+                <span className="app-visually-hidden">Temperature </span>
+                {temperature(day.temp)}
               </span>
             </li>
           ))}

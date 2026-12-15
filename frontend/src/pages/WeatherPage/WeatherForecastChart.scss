@@ -43,12 +43,8 @@
     background: currentColor;
   }
 
-  &--high {
-    color: var(--app-chart-high);
-  }
-
-  &--low {
-    color: var(--app-chart-low);
+  &--temp {
+    color: var(--app-chart-temp);
   }
 }
 
@@ -68,22 +64,14 @@
   fill: var(--app-fg-subtle);
 }
 
-.weather-chart-band {
-  fill: var(--app-accent-soft);
-}
-
 .weather-chart-line {
   fill: none;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 
-  &--high {
-    stroke: var(--app-chart-high);
-  }
-
-  &--low {
-    stroke: var(--app-chart-low);
+  &--temp {
+    stroke: var(--app-chart-temp);
   }
 }
 
@@ -91,12 +79,8 @@
   stroke: var(--app-surface);
   stroke-width: 1.5;
 
-  &--high {
-    fill: var(--app-chart-high);
-  }
-
-  &--low {
-    fill: var(--app-chart-low);
+  &--temp {
+    fill: var(--app-chart-temp);
   }
 }
 
@@ -133,14 +117,7 @@
 
 .weather-chart-key {
   font-size: var(--app-text-xs);
-
-  &--high {
-    color: var(--app-chart-high);
-  }
-
-  &--low {
-    color: var(--app-chart-low);
-  }
+  color: var(--app-fg-muted);
 }
 
 .weather-chart-tooltip-value {
