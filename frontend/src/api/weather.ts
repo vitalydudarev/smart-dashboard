@@ -70,9 +70,14 @@ export interface StationForecast {
   source: RateSource
 }
 
-/** One station's forecast records. Never cached. Rejects with a 404 HttpError when the station has none. */
+/** One station's forecast records, every 12 hours. Never cached. Rejects with a 404 HttpError when the station has none. */
 export function fetchStationForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
   return getJson(`/api/weather/stations/${id}/forecast`, {}, signal)
+}
+
+/** One station's 6-day forecast in 6-hour steps. Never cached. Rejects with a 404 HttpError when the station has none. */
+export function fetchStationDetailedForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
+  return getJson(`/api/weather/stations/${id}/forecast/detailed`, {}, signal)
 }
 
 /** The latest radar map or satellite image. */

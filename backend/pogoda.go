@@ -107,6 +107,42 @@ func (d *pogodaTime) UnmarshalJSON(data []byte) error {
 	return fmt.Errorf("unrecognised time %q", *s)
 }
 
+// pogodaWallTime parses a timestamp by its wall-clock reading in UTC, ignoring any zone suffix.
+// The numeric-weather/6 endpoint writes the station's UTC+3 offset with the wrong sign
+// ("2026-12-14T12:00:00.000-03:00"); its model times are UTC, like numeric-weather/12's.
+type pogodaWallTime struct{ time.Time }
+
+func (d *pogodaWallTime) UnmarshalJSON(data []byte) error {
+	var s *string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	if s == nil || *s == "" {
+		d.Time = time.Time{}
+		return nil
+	}
+	wall := strings.TrimSpace(*s)
+	if strings.HasSuffix(wall, "Z") || strings.HasSuffix(wall, "z") {
+		wall = wall[:len(wall)-1]
+	} else if len(wall) >= 6 {
+		if tail := wall[len(wall)-6:]; (tail[0] == '+' || tail[0] == '-') && tail[3] == ':' {
+			wall = wall[:len(wall)-6]
+		}
+	}
+	for _, layout := range []string{
+		"2006-01-02T15:04:05.999999999",
+		"2006-01-02 15:04:05.999999999",
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05",
+	} {
+		if t, err := time.Parse(layout, wall); err == nil {
+			d.Time = t.UTC()
+			return nil
+		}
+	}
+	return fmt.Errorf("unrecognised time %q", *s)
+}
+
 // pogodaClient is a thin wrapper over the Belhydromet (pogoda.by) weather API.
 type pogodaClient struct {
 	baseURL string
@@ -148,18 +184,20 @@ func (c *pogodaClient) meteo10min(ctx context.Context) ([]pogodaMeteoStation, er
 	return stations, c.get(ctx, "/maps/meteo-10min", nil, &stations)
 }
 
-// pogodaForecastStep is one forecast record, one every 12 hours. When it applies is ccc, or
-// DATES plus ADVANCE_TIME hours on responses that do not carry ccc.
+// pogodaForecastStep is one forecast record, every 12 or 6 hours. When it applies is ccc, or
+// ADVANCE_TIME hours into DATES's day on responses that do not carry ccc.
 type pogodaForecastStep struct {
-	ValidAt     pogodaTime `json:"ccc"`
-	Date        pogodaTime `json:"DATES"`
-	AdvanceTime int        `json:"ADVANCE_TIME"`
-	TempMin     *float64   `json:"TMP_MIN"`
-	TempMax     *float64   `json:"TMP_MAX"`
-	TypeWeather *string    `json:"TypeWeather"`
+	ValidAt     pogodaTime     `json:"ccc"`
+	Date        pogodaWallTime `json:"DATES"`
+	AdvanceTime int            `json:"ADVANCE_TIME"`
+	TempMin     *float64       `json:"TMP_MIN"`
+	TempMax     *float64       `json:"TMP_MAX"`
+	TypeWeather *string        `json:"TypeWeather"`
 }
 
-// validAt returns when the record applies, in UTC; zero when the response gives no time.
+// validAt returns when the record applies, in UTC; zero when the response gives no time. ADVANCE_TIME
+// counts hours from the start of DATES's day, so a 12-hour forecast's first record (advance 12) falls
+// at noon on DATES's day.
 func (s pogodaForecastStep) validAt() time.Time {
 	if !s.ValidAt.IsZero() {
 		return s.ValidAt.UTC()
@@ -167,13 +205,25 @@ func (s pogodaForecastStep) validAt() time.Time {
 	if s.Date.IsZero() {
 		return time.Time{}
 	}
-	return s.Date.Add(time.Duration(s.AdvanceTime) * time.Hour).UTC()
+	day := time.Date(s.Date.Year(), s.Date.Month(), s.Date.Day(), 0, 0, 0, 0, time.UTC)
+	return day.Add(time.Duration(s.AdvanceTime) * time.Hour).UTC()
 }
 
 // forecast returns a station's numeric forecast: records keyed by a day label, then by advance time.
+// Records come every 12 hours.
 func (c *pogodaClient) forecast(ctx context.Context, station int) (map[string]map[string]pogodaForecastStep, error) {
+	return c.numericForecast(ctx, "/numeric-weather/12/"+strconv.Itoa(station))
+}
+
+// detailedForecast returns a station's 6-day numeric forecast in 6-hour steps. The last path part
+// is the station's UTC offset.
+func (c *pogodaClient) detailedForecast(ctx context.Context, station int) (map[string]map[string]pogodaForecastStep, error) {
+	return c.numericForecast(ctx, "/numeric-weather/6/"+strconv.Itoa(station)+"/3")
+}
+
+func (c *pogodaClient) numericForecast(ctx context.Context, path string) (map[string]map[string]pogodaForecastStep, error) {
 	var byDay map[string]map[string]pogodaForecastStep
-	return byDay, c.get(ctx, "/numeric-weather/12/"+strconv.Itoa(station), nil, &byDay)
+	return byDay, c.get(ctx, path, nil, &byDay)
 }
 
 // radars returns the latest radar map file name of every radar, keyed by its ICAO code, e.g.
@@ -497,9 +547,19 @@ type ForecastRecord struct {
 	Description string
 }
 
-// forecast returns a station's forecast records, earliest first. It is not cached: forecasts are
-// revised during the day. errUnknownStation means there is no such station.
+// forecast returns a station's 12-hourly forecast records, earliest first. It is not cached:
+// forecasts are revised during the day. errUnknownStation means there is no such station.
 func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastRecord, error) {
+	return s.stationForecast(ctx, id, false)
+}
+
+// detailedForecast returns a station's 6-day forecast records in 6-hour steps, earliest first. It
+// is not cached either. errUnknownStation means there is no such station.
+func (s *weatherService) detailedForecast(ctx context.Context, id int) ([]ForecastRecord, error) {
+	return s.stationForecast(ctx, id, true)
+}
+
+func (s *weatherService) stationForecast(ctx context.Context, id int, detailed bool) ([]ForecastRecord, error) {
 	stations, err := s.stations(ctx)
 	if err != nil {
 		return nil, err
@@ -508,7 +568,12 @@ func (s *weatherService) forecast(ctx context.Context, id int) ([]ForecastRecord
 		return nil, errUnknownStation
 	}
 
-	byDay, err := s.client.forecast(ctx, id)
+	var byDay map[string]map[string]pogodaForecastStep
+	if detailed {
+		byDay, err = s.client.detailedForecast(ctx, id)
+	} else {
+		byDay, err = s.client.forecast(ctx, id)
+	}
 	if err != nil {
 		return nil, err
 	}

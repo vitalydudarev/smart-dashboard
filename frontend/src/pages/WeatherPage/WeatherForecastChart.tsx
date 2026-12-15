@@ -100,9 +100,11 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
       time: times[index],
       label: formatInstantTime(record.date),
     }))
-    // An odd stride keeps both times of day rather than repeating whichever one even ticks land on.
+    // Skip a stride that lands on the same time of day every tick (two-a-day records with an even
+    // stride, or four-a-day with a multiple of four), so the labels show different forecast hours.
     let timeStride = Math.max(1, Math.ceil(timeTicks.length / Math.max(2, Math.floor(plotWidth / 38))))
-    if (timeStride % 2 === 0) timeStride++
+    const stepHours = records.length > 1 ? (times[1] - times[0]) / 3_600_000 : 0
+    while (stepHours > 0 && (stepHours * timeStride) % 24 === 0) timeStride++
     const shownTimeTicks = timeTicks.filter((_, index) => index % timeStride === 0)
 
     // The record nearest a pointer offset, for the crosshair.

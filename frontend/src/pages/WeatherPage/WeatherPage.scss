@@ -422,6 +422,7 @@
 
 .weather-forecast-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--app-space-2);
@@ -439,7 +440,17 @@
   min-width: 0;
 }
 
+.weather-forecast-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+
 // Compact enough to sit beside the title in the forecast column.
+.weather-forecast-range,
 .weather-forecast-view {
   flex: none;
 
@@ -448,6 +459,7 @@
     height: 26px;
     padding: 0 var(--app-space-2);
     font-size: var(--app-text-sm);
+    white-space: nowrap;
   }
 }
 
@@ -521,13 +533,29 @@
   min-height: 0;
 }
 
+// When locked to the "6 days" height, the row must not grow past the container so the detailed list scrolls.
+.weather-forecast-panes--fixed {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .weather-forecast-pane {
   grid-area: 1 / 1;
   min-width: 0;
+  min-height: 0;
 }
 
 .weather-forecast-pane--hidden {
   visibility: hidden;
+}
+
+.weather-forecast-pane--scroll {
+  // The positioned box keeps the tall list's scrollable overflow inside the pane instead of letting
+  // it stretch the page below the panel (the absolutely positioned screen-reader labels need a
+  // containing block inside the scroll area).
+  position: relative;
+  padding-right: var(--app-space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .weather-forecast-days {
@@ -558,6 +586,37 @@
 
   time {
     font-weight: 500;
+  }
+}
+
+.weather-forecast-day--group {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--app-space-1);
+}
+
+.weather-forecast-day-heading {
+  font-weight: 600;
+}
+
+.weather-forecast-records {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.weather-forecast-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-1) 0;
+
+  & + & {
+    border-top: 1px solid var(--app-border);
   }
 }
 

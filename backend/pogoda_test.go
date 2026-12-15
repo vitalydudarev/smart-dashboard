@@ -35,6 +35,17 @@ const fakeForecast = `{
 }
 }`
 
+// Four 6-hourly records spanning two days, listed out of order. The endpoint stamps DATES with the
+// Belarus offset written as "-03:00"; the wall-clock times are the UTC model times.
+const fakeDetailedForecast = `{
+"2026-11-08T12:00:00.000-03:00":{
+ "30":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":30,"TMP_MIN":-2,"TMP_MAX":0,"TypeWeather":"Дождь"},
+ "12":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":12,"TMP_MIN":1,"TMP_MAX":3,"TypeWeather":"Облачно"},
+ "24":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":24,"TMP_MIN":1.5,"TMP_MAX":3.5,"TypeWeather":"Ясно"},
+ "18":{"DATES":"2026-11-08T12:00:00.000-03:00","ADVANCE_TIME":18,"TMP_MIN":0,"TMP_MAX":2,"TypeWeather":"Туман"}
+}
+}`
+
 // Out of name order. Глубокое has no reading; Нигде has no position.
 const fakeMeteo10min = `[
  {"name":"Верхнедвинск","description":{"date":"2026-11-12T18:00:00.000+00:00","temperature":"-1.2°C","wind":"3 м/с, Ю-В","water":"97%","pressStation":"985 гПа [739 мм рт ст], падает ","pressSea":"1001 гПа [751 мм рт ст], падает "},"coordinates":[27.94,55.821]},
@@ -44,10 +55,11 @@ const fakeMeteo10min = `[
 ]`
 
 type fakePogoda struct {
-	citiesRequests   atomic.Int32
-	factRequests     atomic.Int32
-	forecastRequests atomic.Int32
-	failCities       atomic.Bool
+	citiesRequests           atomic.Int32
+	factRequests             atomic.Int32
+	forecastRequests         atomic.Int32
+	detailedForecastRequests atomic.Int32
+	failCities               atomic.Bool
 	// Replace the radar and satellite lists when set.
 	radars, satellites string
 	// Station ids whose weather-fact request fails, or which report no temperature.
@@ -64,6 +76,23 @@ func (f *fakePogoda) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, `{}`)
 		default:
 			fmt.Fprint(w, fakeForecast)
+		}
+		return
+	}
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/numeric-weather/6/"); ok {
+		station, ok := strings.CutSuffix(rest, "/3")
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		f.detailedForecastRequests.Add(1)
+		switch {
+		case f.failing[station]:
+			http.Error(w, "down", http.StatusInternalServerError)
+		case f.empty[station]:
+			fmt.Fprint(w, `{}`)
+		default:
+			fmt.Fprint(w, fakeDetailedForecast)
 		}
 		return
 	}
@@ -309,6 +338,58 @@ func TestStationForecast(t *testing.T) {
 	}
 }
 
+func TestStationDetailedForecast(t *testing.T) {
+	fake := &fakePogoda{
+		failing: map[string]bool{"26759": true},
+		empty:   map[string]bool{"10384": true},
+	}
+	handler := newWeatherTestServer(t, fake)
+
+	var got forecastResponse
+	for range 2 {
+		if code := get(t, handler, "/api/weather/stations/26850/forecast/detailed", &got); code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", code)
+		}
+	}
+	if n := fake.detailedForecastRequests.Load(); n != 2 {
+		t.Errorf("detailed forecast requested %d times, want 2 (no caching)", n)
+	}
+	if n := fake.forecastRequests.Load(); n != 0 {
+		t.Errorf("12-hour forecast requested %d times, want 0", n)
+	}
+
+	f := func(v float64) *float64 { return &v }
+	at := func(day, hour int) time.Time { return time.Date(2026, 11, day, hour, 0, 0, 0, time.UTC) }
+	want := []forecastRecordJSON{
+		{Date: at(8, 12), TempMin: f(1), TempMax: f(3), Description: "Облачно"},
+		{Date: at(8, 18), TempMin: f(0), TempMax: f(2), Description: "Туман"},
+		{Date: at(9, 0), TempMin: f(1.5), TempMax: f(3.5), Description: "Ясно"},
+		{Date: at(9, 6), TempMin: f(-2), TempMax: f(0), Description: "Дождь"},
+	}
+	if len(got.Records) != len(want) {
+		t.Fatalf("got %d records, want %d: %+v", len(got.Records), len(want), got.Records)
+	}
+	for i, record := range got.Records {
+		w := want[i]
+		if !record.Date.Equal(w.Date) || *record.TempMin != *w.TempMin || *record.TempMax != *w.TempMax || record.Description != w.Description {
+			t.Errorf("record %d = %s (min %v, max %v, %q), want %s (min %v, max %v, %q)",
+				i, record.Date.Format(time.RFC3339), *record.TempMin, *record.TempMax, record.Description,
+				w.Date.Format(time.RFC3339), *w.TempMin, *w.TempMax, w.Description)
+		}
+	}
+
+	for target, want := range map[string]int{
+		"/api/weather/stations/10384/forecast/detailed": http.StatusNotFound,   // empty forecast
+		"/api/weather/stations/99/forecast/detailed":    http.StatusNotFound,   // does not exist
+		"/api/weather/stations/abc/forecast/detailed":   http.StatusBadRequest, // not an id
+		"/api/weather/stations/26759/forecast/detailed": http.StatusBadGateway, // upstream fails
+	} {
+		if code := get(t, handler, target, nil); code != want {
+			t.Errorf("%s: status = %d, want %d", target, code, want)
+		}
+	}
+}
+
 func TestWeatherImages(t *testing.T) {
 	handler := newWeatherTestServer(t, &fakePogoda{})
 	for target, want := range map[string]struct{ url, takenAt string }{
@@ -411,11 +492,19 @@ func TestForecastRecords(t *testing.T) {
 		}
 		return d
 	}
+	parseWall := func(t *testing.T, value string) pogodaWallTime {
+		t.Helper()
+		var d pogodaWallTime
+		if err := d.UnmarshalJSON([]byte(`"` + value + `"`)); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
 	step := func(t *testing.T, ccc, dates string, advance int, lo, hi float64, weather *string) pogodaForecastStep {
 		t.Helper()
 		return pogodaForecastStep{
 			ValidAt:     parse(t, ccc),
-			Date:        parse(t, dates),
+			Date:        parseWall(t, dates),
 			AdvanceTime: advance,
 			TempMin:     f(lo),
 			TempMax:     f(hi),
@@ -478,6 +567,21 @@ func TestForecastRecords(t *testing.T) {
 		})
 		check(t, got, []record{
 			{"2026-11-08T12:00:00Z", "", 2, 5},
+		})
+	})
+
+	t.Run("keeps the wall clock of detailed forecast dates", func(t *testing.T) {
+		got := forecastRecords(map[string]map[string]pogodaForecastStep{
+			"2026-11-08T12:00:00.000-03:00": {
+				"18": step(t, "", "2026-11-08T12:00:00.000-03:00", 18, 0, 2, nil),
+				"24": step(t, "", "2026-11-08T12:00:00.000-03:00", 24, 2, 4, nil),
+				"12": step(t, "", "2026-11-08T12:00:00.000-03:00", 12, 1, 3, nil),
+			},
+		})
+		check(t, got, []record{
+			{"2026-11-08T12:00:00Z", "", 1, 3},
+			{"2026-11-08T18:00:00Z", "", 0, 2},
+			{"2026-11-09T00:00:00Z", "", 2, 4},
 		})
 	})
 }

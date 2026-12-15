@@ -37,6 +37,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/weather/stations", s.handleWeatherStations)
 	mux.HandleFunc("GET /api/weather/stations/{id}", s.handleStationWeather)
 	mux.HandleFunc("GET /api/weather/stations/{id}/forecast", s.handleStationForecast)
+	mux.HandleFunc("GET /api/weather/stations/{id}/forecast/detailed", s.handleStationDetailedForecast)
 	mux.HandleFunc("GET /api/weather/map", s.handleWeatherMap)
 	mux.HandleFunc("GET /api/weather/radar", s.handleWeatherImage((*weatherService).radarImage))
 	mux.HandleFunc("GET /api/weather/satellite", s.handleWeatherImage((*weatherService).satelliteImage))
@@ -307,6 +308,15 @@ func (s *server) handleStationWeather(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/weather/stations/26850/forecast
 func (s *server) handleStationForecast(w http.ResponseWriter, r *http.Request) {
+	s.writeStationForecast(w, r, false)
+}
+
+// GET /api/weather/stations/26850/forecast/detailed: the 6-day forecast in 6-hour steps.
+func (s *server) handleStationDetailedForecast(w http.ResponseWriter, r *http.Request) {
+	s.writeStationForecast(w, r, true)
+}
+
+func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, detailed bool) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "station id must be a number")
@@ -316,7 +326,12 @@ func (s *server) handleStationForecast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	records, err := s.weather.forecast(r.Context(), id)
+	var records []ForecastRecord
+	if detailed {
+		records, err = s.weather.detailedForecast(r.Context(), id)
+	} else {
+		records, err = s.weather.forecast(r.Context(), id)
+	}
 	if err != nil {
 		s.writeWeatherError(w, err)
 		return

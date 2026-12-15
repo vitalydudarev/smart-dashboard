@@ -15,6 +15,7 @@ import {
   fetchRegionPrecipitationImage,
   fetchSatelliteImage,
   fetchSnowCoverImage,
+  fetchStationDetailedForecast,
   fetchStationForecast,
   fetchStationWeather,
   fetchWeatherStations,
@@ -23,6 +24,7 @@ import {
   formatDateTime,
   formatDistance,
   formatHumidity,
+  formatInstantTime,
   formatTemperature,
   formatWeekdayDate,
 } from '../../utils/format.ts'
@@ -48,12 +50,15 @@ type StationWeatherState =
 
 type ForecastState =
   | { status: 'loading'; forecast: StationForecast | null }
-  | { status: 'missing'; stationId: number }
-  | { status: 'error'; stationId: number }
-  | { status: 'loaded'; forecast: StationForecast }
+  | { status: 'missing'; key: string }
+  | { status: 'error'; key: string }
+  | { status: 'loaded'; key: string; forecast: StationForecast }
 
 /** Whether the forecast panel shows the days as rows or as a temperature chart. */
 type ForecastView = 'list' | 'chart'
+
+/** Which forecast the panel shows: the default 6 days or the same span in 6-hour detail. */
+type ForecastRange = 'days' | 'detailed'
 
 type ImageState =
   | { status: 'loading' }
@@ -226,49 +231,86 @@ function StationRow({
   )
 }
 
-/** The selected station's forecast by day, fetched afresh for each station (no caching). */
+/** The selected station's forecast by day, fetched afresh whenever the station or range changes (no caching). */
 function ForecastPanel({
   station,
   inline = false,
   view,
   onViewChange,
+  range,
+  onRangeChange,
+  daysHeight,
+  onDaysHeightChange,
 }: {
   station: WeatherLocation
   inline?: boolean
   view: ForecastView
   onViewChange: (view: ForecastView) => void
+  range: ForecastRange
+  onRangeChange: (range: ForecastRange) => void
+  /** Natural pane height of the "6 days" range, so the detailed list scrolls within the same panel height. */
+  daysHeight: number | null
+  onDaysHeightChange: (height: number) => void
 }) {
   const [state, setState] = useState<ForecastState>({ status: 'loading', forecast: null })
+  const panesRef = useRef<HTMLDivElement>(null)
+  const key = `${station.id}:${range}`
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchStationForecast(station.id, controller.signal)
-      .then((forecast) => setState({ status: 'loaded', forecast }))
+    const load = range === 'detailed' ? fetchStationDetailedForecast : fetchStationForecast
+    load(station.id, controller.signal)
+      .then((forecast) => {
+        if (controller.signal.aborted) return
+        setState({ status: 'loaded', key: `${station.id}:${range}`, forecast })
+      })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return
         if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing', stationId: station.id })
+          setState({ status: 'missing', key: `${station.id}:${range}` })
         } else {
           console.error(error)
-          setState({ status: 'error', stationId: station.id })
+          setState({ status: 'error', key: `${station.id}:${range}` })
         }
       })
     return () => controller.abort()
-  }, [station.id])
+  }, [station.id, range])
 
   const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
   const forecast = 'forecast' in state ? state.forecast : null
   const days = forecast ? forecastDays(forecast.records) : []
-  // The state can still hold the previous station's forecast for one render after the selection
+  // The state can still hold the previous station's or range's forecast for one render after it
   // changes. Showing the spinner over the old panes keeps the panel's height while the fetch runs.
-  const loading =
-    state.status === 'loaded'
-      ? state.forecast.stationId !== station.id
-      : state.status === 'loading'
-        ? true
-        : state.stationId !== station.id
+  const loading = state.status === 'loading' || state.key !== key
   const showMissing = state.status === 'missing' && !loading
   const showError = state.status === 'error' && !loading
+
+  // Remember how tall the default "6 days" panes naturally are, following width changes while it
+  // is shown. The detailed range uses that height and scrolls inside it instead of growing the panel.
+  useLayoutEffect(() => {
+    if (range !== 'days' || !forecast || loading) return
+    const panes = panesRef.current
+    if (!panes) return
+    const report = () => {
+      const height = panes.getBoundingClientRect().height
+      if (height > 0) onDaysHeightChange(height)
+    }
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(panes)
+    return () => observer.disconnect()
+  }, [range, forecast, loading, onDaysHeightChange])
+
+  // Also hold the height while switching back to "6 days", until the detailed data is replaced.
+  const constrained = range === 'detailed' || (state.status === 'loaded' && state.key.endsWith(':detailed'))
+  const fixedHeight = constrained ? daysHeight : null
+  const panesClass = [
+    'weather-forecast-panes',
+    loading && 'weather-forecast-panes--loading',
+    fixedHeight != null && 'weather-forecast-panes--fixed',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   return (
     <aside
@@ -283,23 +325,43 @@ function ForecastPanel({
             {station.name}, {station.country}
           </span>
         </div>
-        <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
-          {(
-            [
-              ['list', 'List'],
-              ['chart', 'Chart'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              className={value === view ? 'segment segment--selected' : 'segment'}
-              aria-pressed={value === view}
-              onClick={() => onViewChange(value)}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="weather-forecast-controls">
+          <div className="segmented weather-forecast-range" role="group" aria-label="Forecast range">
+            {(
+              [
+                ['days', '6 days'],
+                ['detailed', '6 days detailed'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={value === range ? 'segment segment--selected' : 'segment'}
+                aria-pressed={value === range}
+                onClick={() => onRangeChange(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
+            {(
+              [
+                ['list', 'List'],
+                ['chart', 'Chart'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className={value === view ? 'segment segment--selected' : 'segment'}
+                aria-pressed={value === view}
+                onClick={() => onViewChange(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
 
@@ -315,32 +377,64 @@ function ForecastPanel({
             // Both views share one grid cell: the panel keeps the taller view's height, so switching
             // between them never changes the panel or the station list beside it.
             <div
-              className={loading ? 'weather-forecast-panes weather-forecast-panes--loading' : 'weather-forecast-panes'}
+              ref={panesRef}
+              className={panesClass}
+              style={fixedHeight != null ? { height: fixedHeight } : undefined}
               aria-hidden={loading ? true : undefined}
             >
               <div
-                className={view === 'list' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
+                className={`weather-forecast-pane${view === 'list' ? '' : ' weather-forecast-pane--hidden'}${constrained ? ' weather-forecast-pane--scroll' : ''}`}
                 aria-hidden={view !== 'list'}
               >
                 <ol className="weather-forecast-days">
-                  {days.map((day) => (
-                    <li key={day.date} className="weather-forecast-day">
-                      <div className="weather-forecast-when">
-                        <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                        <span className="weather-forecast-description">{day.description || '—'}</span>
-                      </div>
-                      <div className="weather-forecast-temps">
-                        <span className="weather-forecast-max">
-                          <span className="app-visually-hidden">High </span>
-                          {temperature(day.tempMax)}
-                        </span>
-                        <span className="weather-forecast-min">
-                          <span className="app-visually-hidden">Low </span>
-                          {temperature(day.tempMin)}
-                        </span>
-                      </div>
-                    </li>
-                  ))}
+                  {range === 'detailed'
+                    ? days.map((day) => (
+                        <li key={day.date} className="weather-forecast-day weather-forecast-day--group">
+                          <div className="weather-forecast-day-heading">
+                            <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
+                          </div>
+                          <ol className="weather-forecast-records">
+                            {day.records.map((record) => (
+                              <li key={record.date} className="weather-forecast-record">
+                                <div className="weather-forecast-when">
+                                  <time dateTime={record.date}>{formatInstantTime(record.date)}</time>
+                                  <span className="weather-forecast-description">
+                                    {record.description || '—'}
+                                  </span>
+                                </div>
+                                <div className="weather-forecast-temps">
+                                  <span className="weather-forecast-max">
+                                    <span className="app-visually-hidden">High </span>
+                                    {temperature(record.tempMax)}
+                                  </span>
+                                  <span className="weather-forecast-min">
+                                    <span className="app-visually-hidden">Low </span>
+                                    {temperature(record.tempMin)}
+                                  </span>
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                        </li>
+                      ))
+                    : days.map((day) => (
+                        <li key={day.date} className="weather-forecast-day">
+                          <div className="weather-forecast-when">
+                            <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
+                            <span className="weather-forecast-description">{day.description || '—'}</span>
+                          </div>
+                          <div className="weather-forecast-temps">
+                            <span className="weather-forecast-max">
+                              <span className="app-visually-hidden">High </span>
+                              {temperature(day.tempMax)}
+                            </span>
+                            <span className="weather-forecast-min">
+                              <span className="app-visually-hidden">Low </span>
+                              {temperature(day.tempMin)}
+                            </span>
+                          </div>
+                        </li>
+                      ))}
                 </ol>
               </div>
               <div
@@ -507,6 +601,10 @@ function WeatherPage() {
   const [defaultId] = useDefaultStation()
   // Kept on the page, so picking another station does not send the forecast back to its list.
   const [forecastView, setForecastView] = useState<ForecastView>('list')
+  // Kept here too, so the chosen forecast range survives switching stations; the default is "6 days".
+  const [forecastRange, setForecastRange] = useState<ForecastRange>('days')
+  // The "6 days" pane height, kept across stations and narrow-screen panel remounts.
+  const [forecastDaysHeight, setForecastDaysHeight] = useState<number | null>(null)
   // On narrow screens the forecast opens under the selected row, which can be closed again.
   const narrow = useMediaQuery(NARROW_QUERY)
   const [collapsed, setCollapsed] = useState(false)
@@ -676,6 +774,10 @@ function WeatherPage() {
                         inline
                         view={forecastView}
                         onViewChange={setForecastView}
+                        range={forecastRange}
+                        onRangeChange={setForecastRange}
+                        daysHeight={forecastDaysHeight}
+                        onDaysHeightChange={setForecastDaysHeight}
                       />
                     )
                   }
@@ -684,7 +786,15 @@ function WeatherPage() {
             </ul>
             {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
             {!narrow && (
-              <ForecastPanel station={selected} view={forecastView} onViewChange={setForecastView} />
+              <ForecastPanel
+                station={selected}
+                view={forecastView}
+                onViewChange={setForecastView}
+                range={forecastRange}
+                onRangeChange={setForecastRange}
+                daysHeight={forecastDaysHeight}
+                onDaysHeightChange={setForecastDaysHeight}
+              />
             )}
             <div className="weather-images">
               <WeatherImagePanel title="Radar" load={fetchRadarImage} />
