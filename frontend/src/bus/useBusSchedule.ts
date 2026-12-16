@@ -54,6 +54,9 @@ const routesWithoutNumberButDomestic = new Set([
   'МИНСК АВ-НАРОЧЬ К.П.',
   'МИНСК АВ-ГЛУБОКОЕ АС',
   'МИНСК АВ-ВИТЕБСК АВ',
+  'МИНСК АВ-МАЛОРИТА АК',
+  'МИНСК АВ-ЛУНИНЕЦ АС',
+  'МИНСК АВ-РАДОН САН',
 ])
 
 /** International routes are the ones the board lists without a route number, apart from the domestic ones. */
