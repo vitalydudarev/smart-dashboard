@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { type WeatherMap as WeatherMapData, type WeatherMapStation, fetchWeatherMap } from '../../api/weather.ts'
 import { type ResolvedTheme, useResolvedTheme } from '../../theme/useThemePreference.ts'
 import { formatDateTime, formatHumidity, formatSignedTemperature } from '../../utils/format.ts'
+import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
 import './WeatherMap.scss'
 
 /** The existing light map, plus Esri's dark canvas basemap with its label overlay. */
@@ -163,12 +164,29 @@ function followWheelZoom(map: L.Map, element: HTMLElement): () => void {
   }
 }
 
-/** An OpenStreetMap map of every Belarusian station's latest temperature. */
+/** As close as all the stations fit: the outermost ones reach the edges in whichever direction is
+ * tighter, and the map shows more of the surroundings in the other. The padding leaves room for half
+ * a temperature badge beyond the coordinate. */
+function fitToStations(map: L.Map, stations: WeatherMapStation[]) {
+  if (stations.length > 0) {
+    map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, station.lng])), {
+      padding: [MAP_PADDING, MAP_PADDING],
+      animate: false,
+    })
+  } else {
+    map.setView([53.9, 27.56], 6, { animate: false })
+  }
+}
+
+/** An OpenStreetMap map of every Belarusian station's latest temperature, refreshed every 10 minutes. */
 function WeatherMap() {
   const [state, setState] = useState<MapState>({ status: 'loading' })
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<L.Map | null>(null)
   const tiles = useRef<L.LayerGroup | null>(null)
+  const markers = useRef<L.LayerGroup | null>(null)
+  const stationsRef = useRef<WeatherMapStation[] | null>(null)
+  const fitted = useRef(false)
   const theme = useResolvedTheme()
   // The map effect reads the latest theme without re-creating the map when it changes.
   const themeRef = useRef(theme)
@@ -178,29 +196,76 @@ function WeatherMap() {
   }, [theme])
 
   useEffect(() => {
-    const controller = new AbortController()
-    fetchWeatherMap(controller.signal)
-      .then((map) => setState({ status: 'loaded', map }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        console.error(error)
-        setState({ status: 'error', message: error instanceof Error ? error.message : 'Weather is unavailable' })
-      })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchWeatherMap(current.signal)
+        .then((map) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', map })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          console.error(error)
+          setState((previous) =>
+            previous.status === 'loaded'
+              ? previous
+              : { status: 'error', message: error instanceof Error ? error.message : 'Weather is unavailable' },
+          )
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
   }, [])
 
+  const mapReady = state.status === 'loaded'
   const stations = state.status === 'loaded' ? state.map.stations : null
 
+  // Create the Leaflet map once the loaded view renders its container; later refreshes update the
+  // markers in place so the viewer's zoom and position are kept.
   useEffect(() => {
-    if (!container.current || !stations) return
+    if (!mapReady || !container.current) return
+    const element = container.current
     // zoomSnap 0 lets fitBounds pick a fractional zoom, so the outermost stations sit right at the edges.
     // Leaflet's own wheel zoom debounces and animates each tiny trackpad delta, which makes pinching
     // crawl; it is replaced by followWheelZoom below.
-    const map = L.map(container.current, { zoomSnap: 0, zoomDelta: 0.5, scrollWheelZoom: false })
+    const map = L.map(element, { zoomSnap: 0, zoomDelta: 0.5, scrollWheelZoom: false })
     mapRef.current = map
-    const stopWheelZoom = followWheelZoom(map, container.current)
+    const stopWheelZoom = followWheelZoom(map, element)
     tiles.current = basemap(themeRef.current).addTo(map)
     tileTheme.current = themeRef.current
+    markers.current = L.layerGroup().addTo(map)
+
+    // The container can change size with the window or the page layout; keep the stations fitted.
+    const resize = new ResizeObserver(() => {
+      map.invalidateSize({ animate: false })
+      if (stationsRef.current) fitToStations(map, stationsRef.current)
+    })
+    resize.observe(element)
+    return () => {
+      mapRef.current = null
+      tiles.current = null
+      markers.current = null
+      stationsRef.current = null
+      fitted.current = false
+      resize.disconnect()
+      stopWheelZoom()
+      map.remove()
+    }
+  }, [mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    const layer = markers.current
+    if (!map || !layer || !stations) return
+    stationsRef.current = stations
+    layer.clearLayers()
 
     // Stations with a reading are drawn last, on top of the grey dots.
     const ordered = [...stations].sort((a, b) => Number(a.temperature != null) - Number(b.temperature != null))
@@ -212,34 +277,14 @@ function WeatherMap() {
         riseOnHover: true,
       })
         .bindPopup(() => stationPopup(station))
-        .addTo(map)
+        .addTo(layer)
     }
 
-    const bounds = stations.length > 0 ? L.latLngBounds(stations.map((station) => [station.lat, station.lng])) : null
-
-    // As close as all the stations fit: the outermost ones reach the edges in whichever direction
-    // is tighter, and the map shows more of the surroundings in the other. The padding leaves room
-    // for half a temperature badge beyond the coordinate.
-    const fit = () => {
-      if (bounds) map.fitBounds(bounds, { padding: [MAP_PADDING, MAP_PADDING], animate: false })
-      else map.setView([53.9, 27.56], 6, { animate: false })
+    if (!fitted.current) {
+      fitToStations(map, stations)
+      fitted.current = true
     }
-    fit()
-
-    // The container can change size with the window or the page layout; keep the stations fitted.
-    const resize = new ResizeObserver(() => {
-      map.invalidateSize({ animate: false })
-      fit()
-    })
-    resize.observe(container.current)
-    return () => {
-      mapRef.current = null
-      tiles.current = null
-      resize.disconnect()
-      stopWheelZoom()
-      map.remove()
-    }
-  }, [stations])
+  }, [stations, mapReady])
 
   // Swap the whole basemap group so the dark style replaces the light one without touching the
   // map's position or zoom. setUrl would redraw at the map's fractional fit zoom and request bad tiles.

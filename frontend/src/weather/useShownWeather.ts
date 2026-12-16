@@ -3,14 +3,13 @@ import { HttpError } from '../api/rates.ts'
 import { type Coordinates, type Weather, fetchStationWeather, fetchWeather } from '../api/weather.ts'
 import { currentPosition } from '../utils/geolocation.ts'
 import { useDefaultStation } from './useDefaultStation.ts'
-
-const refreshInterval = 5 * 60 * 1000
+import { WEATHER_REFRESH_MS } from './refresh.ts'
 
 export type ShownWeatherState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; weather: Weather }
 
 /**
  * The latest weather at the station starred on the weather page, or else at the station nearest the viewer
- * (also the fallback while the starred one has no observation), refreshed every 5 minutes.
+ * (also the fallback while the starred one has no observation), refreshed every 10 minutes.
  */
 export function useShownWeather(): ShownWeatherState {
   const [state, setState] = useState<ShownWeatherState>({ status: 'loading' })
@@ -42,13 +41,14 @@ export function useShownWeather(): ShownWeatherState {
         .catch((error: unknown) => {
           if (!current.signal.aborted) {
             console.error(error)
-            setState({ status: 'error' })
+            // Keep showing what we have when a later refresh fails.
+            setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
           }
         })
     }
 
     load()
-    const timer = setInterval(load, refreshInterval)
+    const timer = setInterval(load, WEATHER_REFRESH_MS)
 
     return () => {
       controller?.abort()

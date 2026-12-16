@@ -67,9 +67,10 @@ headline USD/BYN and EUR/USD pairs, each opening its own rates page.
 Weather comes from Belhydromet's station list (cached for a day) and the latest observation of the
 nearest station. When a station fails or reports no temperature, the next nearest is tried, up to five;
 if none answers the API returns `502` and the widget shows `—` with a warning. The widget asks the
-browser for the viewer's location (falling back to Minsk) and refreshes every 5 minutes. Clicking it
+browser for the viewer's location (falling back to Minsk) and refreshes every 10 minutes. Clicking it
 opens `/weather`, which lists every station nearest first, with a search box; each row loads its
-weather when it scrolls into view. Observations are cached for 5 minutes. The forecast for the selected
+weather when it scrolls into view. The weather page and widget refresh their data every 10 minutes.
+Observations are cached for 5 minutes. The forecast for the selected
 row (the first one until another is clicked) sits beside the list, which then takes its height;
 the forecast panel switches between the default "6 days" 12-hourly forecast, a "2 days" hourly
 forecast, and "6 days detailed" in 6-hour steps, with every record listed under its day and plotted

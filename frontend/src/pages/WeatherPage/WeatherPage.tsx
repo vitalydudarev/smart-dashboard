@@ -35,6 +35,7 @@ import {
 import { currentPosition } from '../../utils/geolocation.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
+import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
 import WeatherForecastChart from './WeatherForecastChart.tsx'
 import WeatherMap from './WeatherMap.tsx'
@@ -113,9 +114,10 @@ function useNearViewport<T extends Element>(watching: boolean) {
 }
 
 /**
- * One station; its weather loads when the row first scrolls into view, so a long list stays cheap.
- * Clicking the row shows its forecast: beside the list, or on narrow screens in `forecast` under the row,
- * which then expands and collapses. The star beside it makes the station the one the dashboard shows.
+ * One station; its weather loads when the row scrolls into view, so a long list stays cheap, and
+ * refreshes every 10 minutes while the row stays near the screen. Clicking the row shows its
+ * forecast: beside the list, or on narrow screens in `forecast` under the row, which then expands
+ * and collapses. The star beside it makes the station the one the dashboard shows.
  */
 function StationRow({
   station,
@@ -147,28 +149,39 @@ function StationRow({
     if (shift !== 0) window.scrollBy(0, shift)
   }, [selected])
 
-  // Visibility matters only until the weather has arrived (or failed for good).
-  const pending = state.status === 'pending'
-  const [ref, visible] = useNearViewport<HTMLLIElement>(pending)
+  const [ref, visible] = useNearViewport<HTMLLIElement>(true)
 
-  // Load while the row is near the screen. A row scrolled away before its weather arrives cancels
-  // the request (it stays pending), so a fast scroll does not leave a queue of requests behind;
-  // it loads again if it comes back.
+  // Load while the row is near the screen, refreshing every 10 minutes. A row scrolled away cancels
+  // any request and its timer, so a fast scroll does not leave a queue of requests behind; it loads
+  // again if it comes back.
   useEffect(() => {
     if (!visible) return
-    const controller = new AbortController()
-    fetchStationWeather(station.id, coords, controller.signal)
-      .then((weather) => setState({ status: 'loaded', weather }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing' })
-        } else {
-          console.error(error)
-          setState({ status: 'error' })
-        }
-      })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchStationWeather(station.id, coords, current.signal)
+        .then((weather) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', weather })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          if (error instanceof HttpError && error.status === 404) {
+            setState({ status: 'missing' })
+          } else {
+            console.error(error)
+            setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
+          }
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
   }, [visible, station.id, coords])
 
   const weather = state.status === 'loaded' ? state.weather : null
@@ -275,7 +288,7 @@ function ForecastDayPrecipitation({ records }: { records: ForecastRecord[] }) {
   )
 }
 
-/** The selected station's forecast by day, fetched afresh whenever the station or range changes (no caching). */
+/** The selected station's forecast by day, fetched whenever the station or range changes and refreshed every 10 minutes. */
 function ForecastPanel({
   station,
   inline = false,
@@ -308,28 +321,43 @@ function ForecastPanel({
   }, [])
 
   useEffect(() => {
-    const controller = new AbortController()
+    let controller: AbortController | undefined
+    const forecastKey = `${station.id}:${range}`
     const load =
       range === 'detailed'
         ? fetchStationDetailedForecast
         : range === 'twoDays'
           ? fetchStationTwoDayForecast
           : fetchStationForecast
-    load(station.id, controller.signal)
-      .then((forecast) => {
-        if (controller.signal.aborted) return
-        setState({ status: 'loaded', key: `${station.id}:${range}`, forecast })
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing', key: `${station.id}:${range}` })
-        } else {
-          console.error(error)
-          setState({ status: 'error', key: `${station.id}:${range}` })
-        }
-      })
-    return () => controller.abort()
+    const loadForecast = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      load(station.id, current.signal)
+        .then((forecast) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', key: forecastKey, forecast })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          if (error instanceof HttpError && error.status === 404) {
+            setState({ status: 'missing', key: forecastKey })
+          } else {
+            console.error(error)
+            setState((previous) =>
+              previous.status === 'loaded' && previous.key === forecastKey
+                ? previous
+                : { status: 'error', key: forecastKey },
+            )
+          }
+        })
+    }
+
+    loadForecast()
+    const timer = window.setInterval(loadForecast, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
   }, [station.id, range])
 
   const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
@@ -678,19 +706,32 @@ function WeatherImagePanel({
   const [open, setOpen] = useState(false)
 
   useEffect(() => {
-    const controller = new AbortController()
-    load(controller.signal)
-      .then((image) => setState({ status: 'loaded', image }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing' })
-        } else {
-          console.error(error)
-          setState({ status: 'error' })
-        }
-      })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    const loadImage = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      load(current.signal)
+        .then((image) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', image })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          if (error instanceof HttpError && error.status === 404) {
+            setState({ status: 'missing' })
+          } else {
+            console.error(error)
+            setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
+          }
+        })
+    }
+
+    loadImage()
+    const timer = window.setInterval(loadImage, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
   }, [load])
 
   const broken = state.status === 'loaded' && state.image.url === brokenUrl
@@ -773,24 +814,45 @@ function WeatherPage() {
 
   useEffect(() => {
     let disposed = false
-    const controller = new AbortController()
+    let ready = false
+    let controller: AbortController | undefined
+    let coords: Coordinates | null = null
 
-    void currentPosition().then((coords) => {
-      if (disposed) return
-      const located = coords !== null
-      setState({ status: 'loading', located })
-      fetchWeatherStations(coords, controller.signal)
-        .then((result) => setState({ status: 'loaded', located, coords, result }))
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return
-          console.error(error)
-          setState({ status: 'error', message: error instanceof Error ? error.message : 'Weather is unavailable' })
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchWeatherStations(coords, current.signal)
+        .then((result) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', located: coords !== null, coords, result })
         })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          console.error(error)
+          setState((previous) =>
+            previous.status === 'loaded'
+              ? previous
+              : { status: 'error', message: error instanceof Error ? error.message : 'Weather is unavailable' },
+          )
+        })
+    }
+
+    void currentPosition().then((position) => {
+      if (disposed) return
+      coords = position
+      ready = true
+      setState({ status: 'loading', located: position !== null })
+      load()
     })
+
+    const timer = window.setInterval(() => {
+      if (ready) load()
+    }, WEATHER_REFRESH_MS)
 
     return () => {
       disposed = true
-      controller.abort()
+      window.clearInterval(timer)
+      controller?.abort()
     }
   }, [])
 

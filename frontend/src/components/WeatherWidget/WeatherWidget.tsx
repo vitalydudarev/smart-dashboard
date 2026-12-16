@@ -6,6 +6,7 @@ import { type StationForecast, fetchStationForecast } from '../../api/weather.ts
 import { formatDateTime, formatHumidity, formatTemperature, formatWeekdayDate } from '../../utils/format.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
+import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
 import { useShownWeather } from '../../weather/useShownWeather.ts'
 import './WeatherWidget.scss'
 
@@ -17,24 +18,37 @@ type ForecastState =
 
 const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
 
-/** The station's forecast by day, fetched afresh each time it opens. */
+/** The station's forecast by day, fetched afresh each time it opens and refreshed every 10 minutes. */
 function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
   const [state, setState] = useState<ForecastState>({ status: 'loading' })
 
   useEffect(() => {
-    const controller = new AbortController()
-    fetchStationForecast(stationId, controller.signal)
-      .then((forecast) => setState({ status: 'loaded', forecast }))
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return
-        if (error instanceof HttpError && error.status === 404) {
-          setState({ status: 'missing' })
-          return
-        }
-        console.error(error)
-        setState({ status: 'error' })
-      })
-    return () => controller.abort()
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchStationForecast(stationId, current.signal)
+        .then((forecast) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', forecast })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          if (error instanceof HttpError && error.status === 404) {
+            setState({ status: 'missing' })
+            return
+          }
+          console.error(error)
+          setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
   }, [stationId])
 
   const days = state.status === 'loaded' ? forecastDays(state.forecast.records) : []
@@ -98,7 +112,7 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
 
 /**
  * Current temperature and humidity at the station starred on the weather page, or else the Belhydromet station
- * nearest the viewer (also the fallback while the starred one has no observation), refreshed every 5 minutes;
+ * nearest the viewer (also the fallback while the starred one has no observation), refreshed every 10 minutes;
  * opens the page with the weather at other stations. The button along the bottom drops down the station's forecast.
  */
 function WeatherWidget() {
