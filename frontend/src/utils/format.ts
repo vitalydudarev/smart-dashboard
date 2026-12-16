@@ -47,12 +47,6 @@ export function todayIso(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
-const temperature = new Intl.NumberFormat('en-GB', {
-  maximumFractionDigits: 1,
-  minimumFractionDigits: 1,
-  // Keeps a reading that rounds to zero from showing as -0.0.
-  signDisplay: 'negative',
-})
 const signedTemperature = new Intl.NumberFormat('en-GB', {
   maximumFractionDigits: 1,
   minimumFractionDigits: 1,
@@ -63,7 +57,8 @@ const humidity = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFract
 // Measurement times are real instants, so unlike the date-only strings above they show in the viewer's zone.
 const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
-export const formatTemperature = (celsius: number) => `${temperature.format(celsius)} °C`
+/** Degrees with their sign and one decimal, e.g. "+0.9 °C", "-1.2 °C". */
+export const formatTemperature = (celsius: number) => `${signedTemperature.format(celsius)} °C`
 const precipitation = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 export const formatPrecipitation = (mm: number) => `${precipitation.format(mm)} mm`
 /** Night/day precipitation, e.g. "0/0.8 mm". */

@@ -194,6 +194,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
                   dy="0.32em"
                   textAnchor="end"
                 >
+                  {tick.value > 0 ? '+' : ''}
                   {tick.label}°
                 </text>
               </g>
