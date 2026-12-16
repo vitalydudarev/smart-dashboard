@@ -1,11 +1,11 @@
-import { ChevronDown, ChevronRight, Droplets, MapPin } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, ChevronRight, Droplets, MapPin, Moon, Sun } from 'lucide-react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import { type StationForecast, fetchStationForecast } from '../../api/weather.ts'
 import { formatDateTime, formatHumidity, formatTemperature, formatWeekdayDate } from '../../utils/format.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
-import { forecastDays } from '../../weather/forecastDays.ts'
+import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
 import { useShownWeather } from '../../weather/useShownWeather.ts'
 import './WeatherWidget.scss'
 
@@ -60,9 +60,33 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
                   {day.description || '—'}
                 </span>
               </span>
-              <span className="weather-widget-forecast-temp">
+              <span className="weather-widget-forecast-temps">
                 <span className="app-visually-hidden">Temperature </span>
-                {temperature(day.temp)}
+                {day.records.map((record, index) => {
+                  const period = temperaturePeriod(record.date)
+                  const label = period === 'night' ? 'Night' : 'Day'
+                  return (
+                    <Fragment key={record.date}>
+                      {index > 0 && (
+                        <span className="weather-widget-forecast-temp-sep" aria-hidden="true">
+                          /
+                        </span>
+                      )}
+                      <span
+                        className={`weather-widget-forecast-temp weather-widget-forecast-temp--${period}`}
+                        title={`${label} temperature`}
+                      >
+                        {period === 'night' ? (
+                          <Moon size={12} aria-hidden="true" />
+                        ) : (
+                          <Sun size={12} aria-hidden="true" />
+                        )}
+                        <span className="app-visually-hidden">{label} </span>
+                        {temperature(record.temp)}
+                      </span>
+                    </Fragment>
+                  )
+                })}
               </span>
             </li>
           ))}

@@ -126,6 +126,8 @@ type forecastRecordJSON struct {
 	Date time.Time `json:"date"`
 	// Degrees Celsius at that time; null when the forecast has none.
 	Temp *float64 `json:"temp"`
+	// Precipitation in millimetres; null when the forecast has none.
+	Precip *float64 `json:"precip"`
 	// The weather at that time, e.g. "Облачно"; empty when unknown.
 	Description string `json:"description"`
 }
@@ -342,6 +344,7 @@ func (s *server) writeStationForecast(w http.ResponseWriter, r *http.Request, ki
 		body.Records[i] = forecastRecordJSON{
 			Date:        record.ValidAt,
 			Temp:        record.Temp,
+			Precip:      record.Precip,
 			Description: record.Description,
 		}
 	}

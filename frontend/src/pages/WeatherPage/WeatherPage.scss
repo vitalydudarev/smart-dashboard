@@ -568,7 +568,6 @@
 
 .weather-forecast-day {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-3);
@@ -581,11 +580,15 @@
 
 .weather-forecast-when {
   display: flex;
-  flex-direction: column;
+  flex: 1;
+  align-items: center;
+  gap: var(--app-space-2);
   min-width: 0;
 
   time {
+    flex: none;
     font-weight: 500;
+    white-space: nowrap;
   }
 }
 
@@ -609,7 +612,6 @@
 
 .weather-forecast-record {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-3);
@@ -624,14 +626,64 @@
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-1);
+  min-width: 0;
   color: var(--app-fg-muted);
   font-size: var(--app-text-sm);
 }
 
-.weather-forecast-temp {
-  font-weight: 600;
+.weather-forecast-condition {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-forecast-temps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-1);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.weather-forecast-values {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--app-space-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.weather-forecast-precip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--app-weather-rain);
+  font-size: var(--app-text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.weather-forecast-temp {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--night {
+    color: var(--app-weather-night);
+  }
+
+  &--day {
+    color: var(--app-weather-day);
+  }
+}
+
+.weather-forecast-temp-sep {
+  color: var(--app-fg-subtle);
 }
 
 .weather-source {

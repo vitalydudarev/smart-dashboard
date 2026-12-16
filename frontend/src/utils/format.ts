@@ -64,6 +64,11 @@ const humidity = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFract
 const dateTime = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 
 export const formatTemperature = (celsius: number) => `${temperature.format(celsius)} °C`
+const precipitation = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
+export const formatPrecipitation = (mm: number) => `${precipitation.format(mm)} mm`
+/** Night/day precipitation, e.g. "0/0.8 mm". */
+export const formatPrecipitationPair = (night: number, day: number) =>
+  `${precipitation.format(night)}/${precipitation.format(day)} mm`
 /** Degrees with their sign and one decimal, e.g. "+0.9", "-1.2". */
 export const formatSignedTemperature = (celsius: number) => signedTemperature.format(celsius)
 export const formatHumidity = (percent: number) => humidity.format(percent / 100)

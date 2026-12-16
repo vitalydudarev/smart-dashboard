@@ -1,7 +1,13 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react'
 import type { ForecastRecord } from '../../api/weather.ts'
 import { valueTicks } from '../../utils/chart.ts'
-import { formatDateTime, formatInstantTime, formatInstantWeekdayDate, formatTemperature } from '../../utils/format.ts'
+import {
+  formatDateTime,
+  formatInstantTime,
+  formatInstantWeekdayDate,
+  formatPrecipitation,
+  formatTemperature,
+} from '../../utils/format.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import './WeatherForecastChart.scss'
 
@@ -259,6 +265,12 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
             aria-hidden="true"
           >
             <span className="weather-chart-tooltip-date">{formatDateTime(activeRecord.date)}</span>
+            {activeRecord.precip != null && (
+              <span className="weather-chart-tooltip-row">
+                <span className="weather-chart-key">Precipitation</span>
+                <span className="weather-chart-tooltip-value">{formatPrecipitation(activeRecord.precip)}</span>
+              </span>
+            )}
             <span className="weather-chart-tooltip-row">
               <span className="weather-chart-key">Temperature</span>
               <span className="weather-chart-tooltip-value">{temperature(activeRecord.temp)}</span>
@@ -275,7 +287,7 @@ function WeatherForecastChart({ records }: { records: ForecastRecord[] }) {
 
       <div className="app-visually-hidden" aria-live="polite">
         {activeRecord &&
-          `${formatDateTime(activeRecord.date)}: ${temperature(activeRecord.temp)}${activeRecord.description ? `, ${activeRecord.description}` : ''}`}
+          `${formatDateTime(activeRecord.date)}: ${activeRecord.precip != null ? `precipitation ${formatPrecipitation(activeRecord.precip)}, ` : ''}${temperature(activeRecord.temp)}${activeRecord.description ? `, ${activeRecord.description}` : ''}`}
       </div>
     </div>
   )

@@ -39,7 +39,7 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
 - `GET /api/weather/stations/26850?lat=53.9&lng=27.56` – the latest observation at one station
   (`404` when the station is unknown or has no current observation)
 - `GET /api/weather/stations/26850/forecast` – one station's forecast as 12-hourly records, each
-  with its date and time, the temperature and the weather
+  with its date and time, the temperature, precipitation and the weather
   (`404` when the station is unknown or has no forecast)
 - `GET /api/weather/stations/26850/forecast/detailed` – the same for the 6-day forecast in
   6-hour steps (`404` when the station is unknown or has no forecast)

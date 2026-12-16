@@ -206,8 +206,29 @@
   font-size: var(--app-text-sm);
 }
 
-.weather-widget-forecast-temp {
-  font-weight: 600;
+.weather-widget-forecast-temps {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--app-space-1);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.weather-widget-forecast-temp {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 600;
+
+  &--night {
+    color: var(--app-weather-night);
+  }
+
+  &--day {
+    color: var(--app-weather-day);
+  }
+}
+
+.weather-widget-forecast-temp-sep {
+  color: var(--app-fg-subtle);
 }

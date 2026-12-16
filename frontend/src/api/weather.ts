@@ -58,6 +58,8 @@ export interface ForecastRecord {
   date: string
   /** Degrees Celsius at that time; null when the forecast has none. */
   temp: number | null
+  /** Precipitation in millimetres; null when the forecast has none. */
+  precip: number | null
   /** The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown. */
   description: string
 }

@@ -67,7 +67,9 @@
   /* Forecast chart series */
   --app-chart-temp: #ea580c;
 
-  /* Weather condition icons */
+  /* Weather condition icons and day/night temperatures */
+  --app-weather-day: #c2410c;
+  --app-weather-night: #1d4ed8;
   --app-weather-sun: #d97706;
   --app-weather-cloud: #64748b;
   --app-weather-rain: #0284c7;
@@ -113,6 +115,8 @@
 
   --app-chart-temp: #fb923c;
 
+  --app-weather-day: #fb923c;
+  --app-weather-night: #93c5fd;
   --app-weather-sun: #fbbf24;
   --app-weather-cloud: #9aa2ad;
   --app-weather-rain: #38bdf8;

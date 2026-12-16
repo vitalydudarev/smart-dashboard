@@ -4,16 +4,20 @@ import type { ForecastRecord } from '../api/weather.ts'
 export interface ForecastDay {
   /** The day, as YYYY-MM-DD. */
   date: string
-  /** The midday record's temperature; null when it reported none. */
-  temp: number | null
-  /** The midday record's weather as Belhydromet words it, e.g. "Облачно"; empty when unknown. */
+  /** The midday record's weather, or the only record's when there is no midday one; empty when unknown. */
   description: string
   /** Every record of the day, earliest first. */
   records: ForecastRecord[]
 }
 
-/** The UTC hour of the record whose temperature and weather stand for the day. */
+/** The UTC hour of the record whose weather stands for the day. */
 const middayHour = 12
+
+/** Whether a forecast record is for the night or the day, in UTC model hours. */
+export function temperaturePeriod(date: string): 'night' | 'day' {
+  const hour = new Date(date).getUTCHours()
+  return hour >= 6 && hour < 18 ? 'day' : 'night'
+}
 
 /**
  * Groups a station's records into days, earliest first, including a partial first or last day.
@@ -26,19 +30,17 @@ export function forecastDays(records: ForecastRecord[]): ForecastDay[] {
     const date = at.toISOString().slice(0, 10)
     let day = days.get(date)
     if (!day) {
-      day = { date, temp: null, description: '', records: [] }
+      day = { date, description: '', records: [] }
       days.set(date, day)
     }
     day.records.push(record)
-
-    if (at.getUTCHours() === middayHour) {
-      day.temp = record.temp
-      if (record.description) day.description = record.description
-    }
   }
 
   for (const day of days.values()) {
     day.records.sort((a, b) => a.date.localeCompare(b.date))
+    const midday = day.records.find((record) => new Date(record.date).getUTCHours() === middayHour)
+    const representative = midday ?? day.records[day.records.length - 1]
+    day.description = representative?.description ?? ''
   }
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date))
 }

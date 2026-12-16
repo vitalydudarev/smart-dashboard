@@ -1,9 +1,10 @@
-import { ArrowLeft, Droplets, Search, Star, X } from 'lucide-react'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, Droplets, Moon, Search, Star, Sun, X } from 'lucide-react'
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import {
   type Coordinates,
+  type ForecastRecord,
   type StationForecast,
   type Weather,
   type WeatherImage,
@@ -26,12 +27,14 @@ import {
   formatDistance,
   formatHumidity,
   formatInstantTime,
+  formatPrecipitation,
+  formatPrecipitationPair,
   formatTemperature,
   formatWeekdayDate,
 } from '../../utils/format.ts'
 import { currentPosition } from '../../utils/geolocation.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
-import { forecastDays } from '../../weather/forecastDays.ts'
+import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
 import WeatherForecastChart from './WeatherForecastChart.tsx'
 import WeatherMap from './WeatherMap.tsx'
@@ -233,6 +236,41 @@ function StationRow({
   )
 }
 
+function ForecastPrecipitation({ amount }: { amount: number | null }) {
+  if (amount == null || amount <= 0) return null
+  return (
+    <span className="weather-forecast-precip" title="Precipitation">
+      <Droplets size={12} aria-hidden="true" />
+      <span className="app-visually-hidden">Precipitation </span>
+      {formatPrecipitation(amount)}
+    </span>
+  )
+}
+
+/** The night and day precipitation of a day's records, or null when both are zero. */
+function dayPrecipitation(records: ForecastRecord[]): [number, number] | null {
+  let night = 0
+  let day = 0
+  for (const record of records) {
+    const amount = record.precip != null && record.precip > 0 ? record.precip : 0
+    if (temperaturePeriod(record.date) === 'night') night = amount
+    else day = amount
+  }
+  return night > 0 || day > 0 ? [night, day] : null
+}
+
+function ForecastDayPrecipitation({ records }: { records: ForecastRecord[] }) {
+  const amounts = dayPrecipitation(records)
+  if (!amounts) return null
+  return (
+    <span className="weather-forecast-precip" title="Night/day precipitation">
+      <Droplets size={12} aria-hidden="true" />
+      <span className="app-visually-hidden">Night/day precipitation </span>
+      {formatPrecipitationPair(amounts[0], amounts[1])}
+    </span>
+  )
+}
+
 /** The selected station's forecast by day, fetched afresh whenever the station or range changes (no caching). */
 function ForecastPanel({
   station,
@@ -408,14 +446,20 @@ function ForecastPanel({
                               <li key={record.date} className="weather-forecast-record">
                                 <div className="weather-forecast-when">
                                   <time dateTime={record.date}>{formatInstantTime(record.date)}</time>
-                                  <span className="weather-forecast-description">
+                                  <span
+                                    className="weather-forecast-description"
+                                    title={record.description || undefined}
+                                  >
                                     <WeatherConditionIcon condition={record.description} />
-                                    {record.description || '—'}
+                                    <span className="weather-forecast-condition">{record.description || '—'}</span>
                                   </span>
                                 </div>
-                                <span className="weather-forecast-temp">
-                                  <span className="app-visually-hidden">Temperature </span>
-                                  {temperature(record.temp)}
+                                <span className="weather-forecast-values">
+                                  <ForecastPrecipitation amount={record.precip} />
+                                  <span className="weather-forecast-temp">
+                                    <span className="app-visually-hidden">Temperature </span>
+                                    {temperature(record.temp)}
+                                  </span>
                                 </span>
                               </li>
                             ))}
@@ -426,14 +470,41 @@ function ForecastPanel({
                         <li key={day.date} className="weather-forecast-day">
                           <div className="weather-forecast-when">
                             <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                            <span className="weather-forecast-description">
+                            <span className="weather-forecast-description" title={day.description || undefined}>
                               <WeatherConditionIcon condition={day.description} />
-                              {day.description || '—'}
+                              <span className="weather-forecast-condition">{day.description || '—'}</span>
                             </span>
                           </div>
-                          <span className="weather-forecast-temp">
-                            <span className="app-visually-hidden">Temperature </span>
-                            {temperature(day.temp)}
+                          <span className="weather-forecast-values">
+                            <ForecastDayPrecipitation records={day.records} />
+                            <span className="weather-forecast-temps">
+                              <span className="app-visually-hidden">Temperature </span>
+                              {day.records.map((record, index) => {
+                                const period = temperaturePeriod(record.date)
+                                const label = period === 'night' ? 'Night' : 'Day'
+                                return (
+                                  <Fragment key={record.date}>
+                                    {index > 0 && (
+                                      <span className="weather-forecast-temp-sep" aria-hidden="true">
+                                        /
+                                      </span>
+                                    )}
+                                    <span
+                                      className={`weather-forecast-temp weather-forecast-temp--${period}`}
+                                      title={`${label} temperature`}
+                                    >
+                                      {period === 'night' ? (
+                                        <Moon size={12} aria-hidden="true" />
+                                      ) : (
+                                        <Sun size={12} aria-hidden="true" />
+                                      )}
+                                      <span className="app-visually-hidden">{label} </span>
+                                      {temperature(record.temp)}
+                                    </span>
+                                  </Fragment>
+                                )
+                              })}
+                            </span>
                           </span>
                         </li>
                       ))}

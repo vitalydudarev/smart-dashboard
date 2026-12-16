@@ -191,6 +191,7 @@ type pogodaForecastStep struct {
 	Date        pogodaWallTime `json:"DATES"`
 	AdvanceTime int            `json:"ADVANCE_TIME"`
 	Temp        *float64       `json:"TMP"`
+	Precip      *float64       `json:"PRECIP"`
 	TypeWeather *string        `json:"TypeWeather"`
 }
 
@@ -547,6 +548,8 @@ type ForecastRecord struct {
 	ValidAt time.Time
 	// Degrees Celsius at that time; nil when the forecast has none.
 	Temp *float64
+	// Precipitation in millimetres; nil when the forecast has none.
+	Precip *float64
 	// The weather as Belhydromet words it, e.g. "Облачно"; empty when unknown.
 	Description string
 }
@@ -614,7 +617,7 @@ func forecastRecords(byDay map[string]map[string]pogodaForecastStep) []ForecastR
 			if validAt.IsZero() {
 				continue
 			}
-			record := ForecastRecord{ValidAt: validAt, Temp: step.Temp}
+			record := ForecastRecord{ValidAt: validAt, Temp: step.Temp, Precip: step.Precip}
 			if step.TypeWeather != nil {
 				record.Description = *step.TypeWeather
 			}
