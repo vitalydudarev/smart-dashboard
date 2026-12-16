@@ -1,9 +1,9 @@
 .rate-widget {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
-  gap: var(--app-space-2);
+  gap: var(--app-space-3);
   min-width: 260px;
-  padding: var(--app-space-5) var(--app-space-6);
+  padding: var(--app-space-5) var(--app-space-6) var(--app-space-4);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius-lg);
   background: var(--app-surface);
@@ -18,17 +18,26 @@
   box-shadow: var(--app-shadow);
 }
 
-.rate-widget-pair {
+.rate-widget-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--app-space-2);
   color: var(--app-fg-muted);
   font-size: var(--app-text-md);
   font-weight: 500;
 }
 
+.rate-widget-title-text {
+  flex: 1;
+}
+
+.rate-widget-icon {
+  flex-shrink: 0;
+  color: var(--app-fg-subtle);
+}
+
 .rate-widget-chevron {
+  flex-shrink: 0;
   color: var(--app-fg-subtle);
   transition:
     color var(--app-transition),
@@ -40,12 +49,47 @@
   transform: translateX(2px);
 }
 
+.rate-widget-rates {
+  display: flex;
+  flex-direction: column;
+}
+
+.rate-widget-rate-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) 0;
+}
+
+.rate-widget-rate-row + .rate-widget-rate-row {
+  border-top: 1px solid var(--app-border);
+}
+
+.rate-widget-pair-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rate-widget-pair {
+  font-size: var(--app-text-base);
+  font-weight: 600;
+}
+
 .rate-widget-rate {
-  font-size: var(--app-text-2xl);
+  font-size: var(--app-text-xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  white-space: nowrap;
+  transition: color var(--app-transition);
+}
+
+.rate-widget-rate-row:hover .rate-widget-rate {
+  color: var(--app-accent);
 }
 
 .rate-widget-date {

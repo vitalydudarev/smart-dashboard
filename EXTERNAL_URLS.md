@@ -15,6 +15,15 @@ Base URL: `https://api.nbrb.by/exrates` — `nbrbBaseURL` in [backend/nbrb.go](b
 | `https://api.nbrb.by/exrates/currencies/{id}` | — | `currency` | not called (defined only) |
 | `https://api.nbrb.by/exrates/rates` | `ondate`, `periodicity` | `rates` | not called (defined only) |
 
+## Frankfurter (exchange rates)
+
+Base URL: `https://api.frankfurter.dev/v2` — `frankfurterBaseURL` in [backend/frankfurter.go](backend/frankfurter.go)
+
+| Upstream URL | Query parameters | Client method | Used by |
+| --- | --- | --- | --- |
+| `https://api.frankfurter.dev/v2/rate/{base}/{quote}` | `date` | `rate` | `GET /api/rates/latest` for pairs without BYN |
+| `https://api.frankfurter.dev/v2/rates` | `from`, `to`, `base`, `quotes` | `rates` | `GET /api/rates/history` for pairs without BYN |
+
 ## Belhydromet — pogoda.by (weather)
 
 Base URL: `https://pogoda.by/api/v2` — `pogodaBaseURL` in [backend/pogoda.go](backend/pogoda.go)

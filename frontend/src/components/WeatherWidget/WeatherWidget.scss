@@ -36,6 +36,19 @@
   border-radius: var(--app-radius-lg) var(--app-radius-lg) 0 0;
 }
 
+.weather-widget-title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-md);
+  font-weight: 500;
+}
+
+.weather-widget-title-text {
+  flex: 1;
+}
+
 .weather-widget-location-name {
   flex: 1;
 }
@@ -59,11 +72,15 @@
   align-items: center;
   gap: var(--app-space-2);
   color: var(--app-fg-muted);
-  font-size: var(--app-text-md);
   font-weight: 500;
 }
 
+.weather-widget-location {
+  font-size: var(--app-text-sm);
+}
+
 .weather-widget-humidity {
+  font-size: var(--app-text-md);
   font-variant-numeric: tabular-nums;
 }
 

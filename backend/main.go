@@ -23,6 +23,7 @@ func main() {
 	// The mocked history ends on the day the server starts; a restart picks up any days since.
 	srv := newServer(
 		newNBRBProvider(newNBRBClient(nbrbBaseURL)),
+		newFrankfurterProvider(newFrankfurterClient(frankfurterBaseURL)),
 		&mockProvider{store: newRateStore(historyStart, today())},
 	)
 	srv.weather = newWeatherService(newPogodaClient(pogodaBaseURL))

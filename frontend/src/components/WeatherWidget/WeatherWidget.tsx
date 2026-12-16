@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Droplets, MapPin, Moon, Sun } from 'lucide-react'
+import { ChevronDown, ChevronRight, CloudSun, Droplets, MapPin, Moon, Sun } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
@@ -134,12 +134,16 @@ function WeatherWidget() {
         aria-label={`${weather ? `Weather in ${weather.location.name}` : 'Current weather'}. View other locations`}
         aria-busy={state.status === 'loading'}
       >
+        <span className="weather-widget-title">
+          <CloudSun className="weather-widget-icon" size={16} aria-hidden="true" />
+          <span className="weather-widget-title-text">Weather</span>
+          <ChevronRight className="weather-widget-chevron" size={18} aria-hidden="true" />
+        </span>
         <span className="weather-widget-location">
           <MapPin className="weather-widget-icon" size={16} aria-hidden="true" />
           <span className="weather-widget-location-name">
-            {weather ? `${weather.location.name}, ${weather.location.country}` : 'Weather'}
+            {weather ? `${weather.location.name}, ${weather.location.country}` : '—'}
           </span>
-          <ChevronRight className="weather-widget-chevron" size={18} aria-hidden="true" />
         </span>
         <span className="weather-widget-temperature">{weather ? formatTemperature(weather.temperature) : '—'}</span>
         <span className="weather-widget-humidity">

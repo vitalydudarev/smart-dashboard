@@ -25,8 +25,9 @@ cd frontend && npm run dev
 
 Pairs with BYN come from the official rates of the
 [National Bank of the Republic of Belarus](https://api.nbrb.by/exrates) (from 2016-07-01, when BYN
-replaced BYR). Every other pair is mocked: each currency follows a deterministic random walk from
-2016-01-01 to the day the backend started. Responses carry a `source` saying which one answered.
+replaced BYR). Every other pair comes from [Frankfurter](https://frankfurter.dev) (blended central
+bank rates, from 1999-01-01). Responses carry a `source` saying which one answered. The mocked
+provider is kept for tests.
 
 - `GET /api/currencies` – supported currencies
 - `GET /api/rates/latest?base=EUR&quote=USD` – the latest rate for a pair; add `date=YYYY-MM-DD`
@@ -58,9 +59,10 @@ replaced BYR). Every other pair is mocked: each currency follows a deterministic
   left and platform, including routes that left in the past hour and are kept for the bus page, from
   the [Minsktrans board](https://minsktrans.by/tablo/minsktrans.html)
 
-NBRB requests time out after 5 seconds; the API then answers `502` and the frontend shows `—`. The
-NBRB currency list is cached for a day and every fetched daily rate for the life of the process, so a
-history request also serves later single-day lookups.
+NBRB and Frankfurter requests time out after 5 seconds; the API then answers `502` and the frontend
+shows `—`. The NBRB currency list is cached for a day and every fetched daily rate for the life of
+the process, so a history request also serves later single-day lookups. The rates widget shows the
+headline USD/BYN and EUR/USD pairs, each opening its own rates page.
 
 Weather comes from Belhydromet's station list (cached for a day) and the latest observation of the
 nearest station. When a station fails or reports no temperature, the next nearest is tried, up to five;
