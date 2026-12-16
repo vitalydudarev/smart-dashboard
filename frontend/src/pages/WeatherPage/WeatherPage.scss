@@ -124,6 +124,11 @@
   border-top: 1px solid var(--app-border);
 }
 
+// Stands in for the rows outside the virtualized window.
+.weather-stations-spacer {
+  flex: none;
+}
+
 .weather-station-row {
   display: flex;
   align-items: stretch;

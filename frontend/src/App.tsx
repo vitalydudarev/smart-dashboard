@@ -1,36 +1,29 @@
+import { Suspense, lazy } from 'react'
 import { Route, Routes } from 'react-router'
-import BusWidget from './components/BusWidget/BusWidget.tsx'
-import FootballWidget from './components/FootballWidget/FootballWidget.tsx'
 import Navbar from './components/Navbar/Navbar.tsx'
-import RateWidget from './components/RateWidget/RateWidget.tsx'
-import WeatherWidget from './components/WeatherWidget/WeatherWidget.tsx'
-import BusPage from './pages/BusPage/BusPage.tsx'
-import FootballPage from './pages/FootballPage/FootballPage.tsx'
-import RatesPage from './pages/RatesPage/RatesPage.tsx'
-import WeatherPage from './pages/WeatherPage/WeatherPage.tsx'
+
+// Each page is its own chunk, so a visit only downloads the page's code (and, for the weather map,
+// Leaflet) when it is opened.
+const DashboardPage = lazy(() => import('./pages/DashboardPage/DashboardPage.tsx'))
+const RatesPage = lazy(() => import('./pages/RatesPage/RatesPage.tsx'))
+const WeatherPage = lazy(() => import('./pages/WeatherPage/WeatherPage.tsx'))
+const FootballPage = lazy(() => import('./pages/FootballPage/FootballPage.tsx'))
+const BusPage = lazy(() => import('./pages/BusPage/BusPage.tsx'))
 
 function App() {
   return (
     <>
       <Navbar />
       <main className="content">
-        <Routes>
-          <Route
-            index
-            element={
-              <div className="widgets">
-                <RateWidget />
-                <WeatherWidget />
-                <FootballWidget />
-                <BusWidget />
-              </div>
-            }
-          />
-          <Route path="rates" element={<RatesPage />} />
-          <Route path="weather" element={<WeatherPage />} />
-          <Route path="football" element={<FootballPage />} />
-          <Route path="bus" element={<BusPage />} />
-        </Routes>
+        <Suspense fallback={<p className="page-loading">Loading…</p>}>
+          <Routes>
+            <Route index element={<DashboardPage />} />
+            <Route path="rates" element={<RatesPage />} />
+            <Route path="weather" element={<WeatherPage />} />
+            <Route path="football" element={<FootballPage />} />
+            <Route path="bus" element={<BusPage />} />
+          </Routes>
+        </Suspense>
       </main>
     </>
   )

@@ -17,6 +17,12 @@
   padding: var(--app-space-5);
 }
 
+// Shown while a lazily loaded page's chunk is fetched.
+.page-loading {
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+}
+
 // Two balanced columns on most screens, four across on a wide one, and one below the widgets'
 // stacking point. A row's widgets match its tallest one.
 .widgets {

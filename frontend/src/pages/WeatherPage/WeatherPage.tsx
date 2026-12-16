@@ -1,5 +1,5 @@
 import { ArrowLeft, ChartLine, Droplets, List, Moon, Search, Star, Sun, X } from 'lucide-react'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import {
@@ -38,8 +38,10 @@ import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
 import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
 import { useDefaultStation } from '../../weather/useDefaultStation.ts'
 import WeatherForecastChart from './WeatherForecastChart.tsx'
-import WeatherMap from './WeatherMap.tsx'
 import './WeatherPage.scss'
+
+// Leaflet and the map code are only downloaded when the weather map tab is opened.
+const WeatherMap = lazy(() => import('./WeatherMap.tsx'))
 
 type StationsState =
   | { status: 'locating' }
@@ -121,20 +123,31 @@ function useNearViewport<T extends Element>(watching: boolean) {
  */
 function StationRow({
   station,
+  position,
+  total,
   coords,
   selected,
   expandable,
   onSelect,
+  cache,
   forecast,
 }: {
   station: WeatherLocation
+  /** 1-based position in the list, for assistive technology when only a window of rows is mounted. */
+  position: number
+  total: number
   coords: Coordinates | null
   selected: boolean
   expandable: boolean
   onSelect: (id: number) => void
+  /** Observations already loaded on this page, so scrolling a row away and back does not blank it. */
+  cache: Map<number, Weather>
   forecast?: ReactNode
 }) {
-  const [state, setState] = useState<StationWeatherState>({ status: 'pending' })
+  const [state, setState] = useState<StationWeatherState>(() => {
+    const cached = cache.get(station.id)
+    return cached ? { status: 'loaded', weather: cached } : { status: 'pending' }
+  })
   const [defaultId, setDefaultId] = useDefaultStation()
   const isDefault = defaultId === station.id
   const button = useRef<HTMLButtonElement>(null)
@@ -163,11 +176,14 @@ function StationRow({
       controller = current
       fetchStationWeather(station.id, coords, current.signal)
         .then((weather) => {
-          if (!current.signal.aborted) setState({ status: 'loaded', weather })
+          if (current.signal.aborted) return
+          cache.set(station.id, weather)
+          setState({ status: 'loaded', weather })
         })
         .catch((error: unknown) => {
           if (current.signal.aborted) return
           if (error instanceof HttpError && error.status === 404) {
+            cache.delete(station.id)
             setState({ status: 'missing' })
           } else {
             console.error(error)
@@ -182,12 +198,19 @@ function StationRow({
       window.clearInterval(timer)
       controller?.abort()
     }
-  }, [visible, station.id, coords])
+  }, [visible, station.id, coords, cache])
 
   const weather = state.status === 'loaded' ? state.weather : null
 
   return (
-    <li ref={ref} className="weather-station" aria-busy={state.status === 'pending'}>
+    <li
+      ref={ref}
+      className="weather-station"
+      data-station-id={station.id}
+      aria-posinset={position}
+      aria-setsize={total}
+      aria-busy={state.status === 'pending'}
+    >
       <div className="weather-station-row">
         <button
           type="button"
@@ -783,6 +806,170 @@ function WeatherImagePanel({
   )
 }
 
+/** Starting estimate of a station row's height until one has been measured, in CSS pixels. */
+const STATION_ROW_ESTIMATE = 71.5
+/** Extra rows kept mounted above and below the visible window to avoid blank flashes while scrolling. */
+const STATION_OVERSCAN = 6
+
+interface StationListMetrics {
+  /** Measured row heights by station id; an expanded row on narrow screens is taller than the rest. */
+  heights: ReadonlyMap<number, number>
+  /** Height of an ordinary row, used for rows that have not been measured yet. */
+  estimate: number
+  estimateLocked: boolean
+}
+
+/**
+ * The virtualized station list: only the rows in and around the scroll viewport are mounted, with
+ * padding standing in for the rest, so a list of ~900 stations stays a few dozen DOM nodes. Rows are
+ * measured as they render because their height changes with the viewport width and the open forecast.
+ */
+function StationList({
+  stations,
+  ariaLabel,
+  coords,
+  selectedId,
+  expanded,
+  expandable,
+  onSelect,
+  inlineForecast,
+  inlineForecastId,
+}: {
+  stations: WeatherLocation[]
+  ariaLabel: string
+  coords: Coordinates | null
+  selectedId: number | null
+  expanded: boolean
+  expandable: boolean
+  onSelect: (id: number) => void
+  inlineForecast?: ReactNode
+  inlineForecastId: number | null
+}) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const [metrics, setMetrics] = useState<StationListMetrics>(() => ({
+    heights: new Map(),
+    estimate: STATION_ROW_ESTIMATE,
+    estimateLocked: false,
+  }))
+  const [cache] = useState(() => new Map<number, Weather>())
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(0)
+
+  // The forecast sets the list's height on wide screens and the page does on narrow ones; follow both.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const observer = new ResizeObserver(() => setViewportHeight(list.clientHeight))
+    observer.observe(list)
+    setViewportHeight(list.clientHeight)
+    return () => observer.disconnect()
+  }, [])
+
+  // One passive scroll listener for the whole list, coalesced to a frame.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    let frame = 0
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        setScrollTop(list.scrollTop)
+      })
+    }
+    list.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      list.removeEventListener('scroll', onScroll)
+    }
+  }, [])
+
+  // Filtering or favoriting changes the list; keep the scroll position in sync if the browser clamps it.
+  useEffect(() => {
+    const list = listRef.current
+    if (list) setScrollTop(list.scrollTop)
+  }, [stations])
+
+  // Measure rendered rows so the spacers for unmounted rows stay exact.
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const observer = new ResizeObserver((entries) => {
+      setMetrics((previous) => {
+        let heights: Map<number, number> | null = null
+        let estimate = previous.estimate
+        let estimateLocked = previous.estimateLocked
+        for (const entry of entries) {
+          const row = entry.target as HTMLElement
+          const id = Number(row.dataset.stationId)
+          const height = row.getBoundingClientRect().height
+          if (!Number.isFinite(id) || height <= 0) continue
+          const old = previous.heights.get(id)
+          if (old === undefined || Math.abs(old - height) > 0.5) {
+            heights ??= new Map(previous.heights)
+            heights.set(id, height)
+          }
+          // Take the height of an ordinary, bordered row (not the first row and not an expanded one)
+          // as the estimate, so zoom or larger fonts do not make the list's total height drift as
+          // unmeasured rows are scrolled into view.
+          if (
+            !estimateLocked &&
+            row.getAttribute('aria-posinset') !== '1' &&
+            row.querySelector('[aria-expanded="true"]') == null
+          ) {
+            estimate = height
+            estimateLocked = true
+          }
+        }
+        if (!heights && estimate === previous.estimate && estimateLocked === previous.estimateLocked) return previous
+        return { heights: heights ?? previous.heights, estimate, estimateLocked }
+      })
+    })
+    for (const row of list.querySelectorAll<HTMLElement>('[data-station-id]')) observer.observe(row)
+    return () => observer.disconnect()
+  }, [stations, expanded, inlineForecastId])
+
+  const offsets = new Float64Array(stations.length + 1)
+  for (let index = 0; index < stations.length; index++) {
+    offsets[index + 1] =
+      offsets[index] + (metrics.heights.get(stations[index].id) ?? metrics.estimate)
+  }
+
+  // Binary search is unnecessary at this size: find the rows whose vertical span meets the viewport.
+  let first = 0
+  while (first < stations.length && offsets[first + 1] <= scrollTop) first++
+  let last = first
+  while (last < stations.length && offsets[last] < scrollTop + viewportHeight) last++
+  const start = Math.max(0, first - STATION_OVERSCAN)
+  const end = Math.min(stations.length, last + STATION_OVERSCAN)
+  const rows = stations.slice(start, end)
+  const topSpace = offsets[start]
+  const bottomSpace = offsets[stations.length] - offsets[end]
+
+  return (
+    <ul ref={listRef} className="weather-stations" aria-label={ariaLabel}>
+      {topSpace > 0 && <li className="weather-stations-spacer" style={{ height: topSpace }} aria-hidden="true" />}
+      {rows.map((station, offset) => (
+        <StationRow
+          key={station.id}
+          station={station}
+          position={start + offset + 1}
+          total={stations.length}
+          coords={coords}
+          selected={expanded && station.id === selectedId}
+          expandable={expandable}
+          onSelect={onSelect}
+          cache={cache}
+          forecast={station.id === inlineForecastId ? inlineForecast : undefined}
+        />
+      ))}
+      {bottomSpace > 0 && (
+        <li className="weather-stations-spacer" style={{ height: bottomSpace }} aria-hidden="true" />
+      )}
+    </ul>
+  )
+}
+
 /** The weather at every Belhydromet station, the favorite first and the rest nearest first. */
 function WeatherPage() {
   const [state, setState] = useState<StationsState>({ status: 'locating' })
@@ -891,6 +1078,21 @@ function WeatherPage() {
     }
   }
 
+  const inlineForecast =
+    narrow && expanded && selected ? (
+      <ForecastPanel
+        key={selected.id}
+        station={selected}
+        inline
+        view={forecastView}
+        onViewChange={setForecastView}
+        range={forecastRange}
+        onRangeChange={setForecastRange}
+        daysHeight={forecastDaysHeight}
+        onDaysHeightChange={setForecastDaysHeight}
+      />
+    ) : null
+
   return (
     <div className={view === 'map' ? 'weather-page weather-page--map' : 'weather-page'}>
       <Link className="weather-back" to="/">
@@ -951,7 +1153,9 @@ function WeatherPage() {
       </header>
 
       {view === 'map' ? (
-        <WeatherMap />
+        <Suspense fallback={<p className="weather-message">Loading map…</p>}>
+          <WeatherMap />
+        </Suspense>
       ) : state.status === 'locating' || state.status === 'loading' ? (
         <p className="weather-message">{state.status === 'locating' ? 'Finding your location…' : 'Loading stations…'}</p>
       ) : state.status === 'error' ? (
@@ -963,38 +1167,17 @@ function WeatherPage() {
       ) : (
         <>
           <div className="weather-content">
-            <ul
-              className="weather-stations"
-              aria-label={favoriteFirst ? 'Weather stations, favorite first' : 'Weather stations, nearest first'}
-            >
-              {stations.map((station) => (
-                <StationRow
-                  key={station.id}
-                  station={station}
-                  coords={state.coords}
-                  selected={expanded && station.id === selected.id}
-                  expandable={narrow}
-                  onSelect={select}
-                  forecast={
-                    narrow &&
-                    expanded &&
-                    station.id === selected.id && (
-                      <ForecastPanel
-                        key={selected.id}
-                        station={selected}
-                        inline
-                        view={forecastView}
-                        onViewChange={setForecastView}
-                        range={forecastRange}
-                        onRangeChange={setForecastRange}
-                        daysHeight={forecastDaysHeight}
-                        onDaysHeightChange={setForecastDaysHeight}
-                      />
-                    )
-                  }
-                />
-              ))}
-            </ul>
+            <StationList
+              stations={stations}
+              ariaLabel={favoriteFirst ? 'Weather stations, favorite first' : 'Weather stations, nearest first'}
+              coords={state.coords}
+              selectedId={selected ? selected.id : null}
+              expanded={expanded}
+              expandable={narrow}
+              onSelect={select}
+              inlineForecast={inlineForecast}
+              inlineForecastId={narrow && expanded && selected ? selected.id : null}
+            />
             {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
             {!narrow && (
               <ForecastPanel
