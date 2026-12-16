@@ -69,10 +69,13 @@
 
   /* Weather condition icons and day/night temperatures */
   --app-weather-day: #c2410c;
+  --app-weather-day-soft: #fff4ed;
   --app-weather-night: #1d4ed8;
+  --app-weather-night-soft: #eef4ff;
   --app-weather-sun: #d97706;
   --app-weather-cloud: #64748b;
   --app-weather-rain: #0284c7;
+  --app-weather-rain-soft: #e8f6fd;
   --app-weather-snow: #0ea5e9;
   --app-weather-thunder: #ca8a04;
 
@@ -116,10 +119,13 @@
   --app-chart-temp: #fb923c;
 
   --app-weather-day: #fb923c;
+  --app-weather-day-soft: #2c1d14;
   --app-weather-night: #93c5fd;
+  --app-weather-night-soft: #1b2742;
   --app-weather-sun: #fbbf24;
   --app-weather-cloud: #9aa2ad;
   --app-weather-rain: #38bdf8;
+  --app-weather-rain-soft: #112a3a;
   --app-weather-snow: #7dd3fc;
   --app-weather-thunder: #facc15;
 

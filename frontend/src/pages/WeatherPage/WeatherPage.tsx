@@ -1,5 +1,5 @@
-import { ArrowLeft, Droplets, Moon, Search, Star, Sun, X } from 'lucide-react'
-import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, ChartLine, Droplets, List, Moon, Search, Star, Sun, X } from 'lucide-react'
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import {
@@ -239,12 +239,16 @@ function StationRow({
 function ForecastPrecipitation({ amount }: { amount: number | null }) {
   if (amount == null || amount <= 0) return null
   return (
-    <span className="weather-forecast-precip" title="Precipitation">
+    <span className="weather-forecast-pill" title="Precipitation">
       <Droplets size={12} aria-hidden="true" />
       <span className="app-visually-hidden">Precipitation </span>
       {formatPrecipitation(amount)}
     </span>
   )
+}
+
+function recordForPeriod(records: ForecastRecord[], period: 'night' | 'day') {
+  return records.find((record) => temperaturePeriod(record.date) === period)
 }
 
 /** The night and day precipitation of a day's records, or null when both are zero. */
@@ -263,7 +267,7 @@ function ForecastDayPrecipitation({ records }: { records: ForecastRecord[] }) {
   const amounts = dayPrecipitation(records)
   if (!amounts) return null
   return (
-    <span className="weather-forecast-precip" title="Night/day precipitation">
+    <span className="weather-forecast-pill" title="Night/day precipitation">
       <Droplets size={12} aria-hidden="true" />
       <span className="app-visually-hidden">Night/day precipitation </span>
       {formatPrecipitationPair(amounts[0], amounts[1])}
@@ -293,8 +297,15 @@ function ForecastPanel({
   onDaysHeightChange: (height: number) => void
 }) {
   const [state, setState] = useState<ForecastState>({ status: 'loading', forecast: null })
+  const [now, setNow] = useState(() => Date.now())
   const panesRef = useRef<HTMLDivElement>(null)
   const key = `${station.id}:${range}`
+
+  // Drop hourly "2 days" records once their hour has passed, without reloading the forecast.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15_000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -323,7 +334,14 @@ function ForecastPanel({
 
   const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
   const forecast = 'forecast' in state ? state.forecast : null
-  const days = forecast ? forecastDays(forecast.records) : []
+  // Keep the current hour's record until its hour has ended.
+  const currentHourStart = Math.floor(now / 3_600_000) * 3_600_000
+  const records = forecast
+    ? range === 'twoDays'
+      ? forecast.records.filter((record) => Date.parse(record.date) >= currentHourStart)
+      : forecast.records
+    : []
+  const days = forecastDays(records)
   // The state can still hold the previous station's or range's forecast for one render after it
   // changes. Showing the spinner over the old panes keeps the panel's height while the fetch runs.
   const loading = state.status === 'loading' || state.key !== key
@@ -372,46 +390,50 @@ function ForecastPanel({
             {station.name}, {station.country}
           </span>
         </div>
-        <div className="weather-forecast-controls">
-          <div className="segmented weather-forecast-range" role="group" aria-label="Forecast range">
-            {(
-              [
-                ['twoDays', '2 days'],
-                ['days', '6 days'],
-                ['detailed', '6 days detailed'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={value === range ? 'segment segment--selected' : 'segment'}
-                aria-pressed={value === range}
-                onClick={() => onRangeChange(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
-            {(
-              [
-                ['list', 'List'],
-                ['chart', 'Chart'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                className={value === view ? 'segment segment--selected' : 'segment'}
-                aria-pressed={value === view}
-                onClick={() => onViewChange(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
+          {(
+            [
+              ['list', 'List', List],
+              ['chart', 'Chart', ChartLine],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              className={value === view ? 'segment segment--selected' : 'segment'}
+              aria-pressed={value === view}
+              onClick={() => onViewChange(value)}
+            >
+              <Icon size={14} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
       </header>
+
+      <div className="weather-forecast-tabs" role="group" aria-label="Forecast range">
+        {(
+          [
+            ['twoDays', '2 days'],
+            ['days', '6 days'],
+            ['detailed', '6 days detailed'],
+          ] as const
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            className={
+              value === range
+                ? 'weather-forecast-tab weather-forecast-tab--active'
+                : 'weather-forecast-tab'
+            }
+            aria-pressed={value === range}
+            onClick={() => onRangeChange(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {showMissing ? (
         <p className="weather-forecast-message">No forecast for this location</p>
@@ -434,87 +456,141 @@ function ForecastPanel({
                 className={`weather-forecast-pane${view === 'list' ? '' : ' weather-forecast-pane--hidden'}${constrained ? ' weather-forecast-pane--scroll' : ''}`}
                 aria-hidden={view !== 'list'}
               >
-                <ol className="weather-forecast-days">
-                  {range !== 'days'
-                    ? days.map((day) => (
-                        <li key={day.date} className="weather-forecast-day weather-forecast-day--group">
-                          <div className="weather-forecast-day-heading">
-                            <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                          </div>
-                          <ol className="weather-forecast-records">
-                            {day.records.map((record) => (
-                              <li key={record.date} className="weather-forecast-record">
-                                <div className="weather-forecast-when">
-                                  <time dateTime={record.date}>{formatInstantTime(record.date)}</time>
-                                  <span
-                                    className="weather-forecast-description"
-                                    title={record.description || undefined}
-                                  >
-                                    <WeatherConditionIcon condition={record.description} />
-                                    <span className="weather-forecast-condition">{record.description || '—'}</span>
-                                  </span>
-                                </div>
-                                <span className="weather-forecast-values">
-                                  <ForecastPrecipitation amount={record.precip} />
-                                  <span className="weather-forecast-temp">
-                                    <span className="app-visually-hidden">Temperature </span>
-                                    {temperature(record.temp)}
-                                  </span>
+                {range === 'days' ? (
+                  <table className="weather-forecast-table weather-forecast-table--days">
+                    <caption className="app-visually-hidden">Six-day forecast by day</caption>
+                    <colgroup>
+                      <col />
+                      <col />
+                      <col />
+                      <col />
+                      <col />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Day</th>
+                        <th scope="col">Weather</th>
+                        <th scope="col" className="num">
+                          Precip
+                        </th>
+                        <th scope="col" className="num">
+                          <Moon size={12} aria-hidden="true" />
+                          <span>Night</span>
+                        </th>
+                        <th scope="col" className="num">
+                          <Sun size={12} aria-hidden="true" />
+                          <span>Day</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {days.map((day) => {
+                        const night = recordForPeriod(day.records, 'night')
+                        const daytime = recordForPeriod(day.records, 'day')
+                        return (
+                          <tr key={day.date}>
+                            <td className="weather-forecast-table-date">
+                              <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
+                            </td>
+                            <td>
+                              <span className="weather-forecast-description" title={day.description || undefined}>
+                                <WeatherConditionIcon condition={day.description} />
+                                <span className="weather-forecast-condition">{day.description || '—'}</span>
+                              </span>
+                            </td>
+                            <td className="num">
+                              <ForecastDayPrecipitation records={day.records} />
+                            </td>
+                            <td className="num">
+                              {night && (
+                                <span
+                                  className="weather-forecast-temp-chip weather-forecast-temp-chip--night"
+                                  title="Night temperature"
+                                >
+                                  <span className="app-visually-hidden">Night </span>
+                                  {temperature(night.temp)}
                                 </span>
-                              </li>
-                            ))}
-                          </ol>
-                        </li>
-                      ))
-                    : days.map((day) => (
-                        <li key={day.date} className="weather-forecast-day">
-                          <div className="weather-forecast-when">
+                              )}
+                            </td>
+                            <td className="num">
+                              {daytime && (
+                                <span
+                                  className="weather-forecast-temp-chip weather-forecast-temp-chip--day"
+                                  title="Day temperature"
+                                >
+                                  <span className="app-visually-hidden">Day </span>
+                                  {temperature(daytime.temp)}
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table className="weather-forecast-table weather-forecast-table--records">
+                    <caption className="app-visually-hidden">
+                      {range === 'twoDays' ? 'Two-day hourly forecast by day' : 'Six-day detailed forecast by day'}
+                    </caption>
+                    <colgroup>
+                      <col />
+                      <col />
+                      <col />
+                      <col />
+                    </colgroup>
+                    <thead>
+                      <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Weather</th>
+                        <th scope="col" className="num">
+                          Precip
+                        </th>
+                        <th scope="col" className="num">
+                          Temp
+                        </th>
+                      </tr>
+                    </thead>
+                    {days.map((day) => (
+                      <tbody key={day.date}>
+                        <tr className="weather-forecast-group-row">
+                          <th colSpan={4} scope="colgroup">
                             <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                            <span className="weather-forecast-description" title={day.description || undefined}>
-                              <WeatherConditionIcon condition={day.description} />
-                              <span className="weather-forecast-condition">{day.description || '—'}</span>
-                            </span>
-                          </div>
-                          <span className="weather-forecast-values">
-                            <ForecastDayPrecipitation records={day.records} />
-                            <span className="weather-forecast-temps">
+                          </th>
+                        </tr>
+                        {day.records.map((record) => (
+                          <tr key={record.date}>
+                            <td className="weather-forecast-table-time">
+                              <time dateTime={record.date}>{formatInstantTime(record.date)}</time>
+                            </td>
+                            <td>
+                              <span
+                                className="weather-forecast-description"
+                                title={record.description || undefined}
+                              >
+                                <WeatherConditionIcon condition={record.description} />
+                                <span className="weather-forecast-condition">{record.description || '—'}</span>
+                              </span>
+                            </td>
+                            <td className="num">
+                              <ForecastPrecipitation amount={record.precip} />
+                            </td>
+                            <td className="num weather-forecast-table-temp">
                               <span className="app-visually-hidden">Temperature </span>
-                              {day.records.map((record, index) => {
-                                const period = temperaturePeriod(record.date)
-                                const label = period === 'night' ? 'Night' : 'Day'
-                                return (
-                                  <Fragment key={record.date}>
-                                    {index > 0 && (
-                                      <span className="weather-forecast-temp-sep" aria-hidden="true">
-                                        /
-                                      </span>
-                                    )}
-                                    <span
-                                      className={`weather-forecast-temp weather-forecast-temp--${period}`}
-                                      title={`${label} temperature`}
-                                    >
-                                      {period === 'night' ? (
-                                        <Moon size={12} aria-hidden="true" />
-                                      ) : (
-                                        <Sun size={12} aria-hidden="true" />
-                                      )}
-                                      <span className="app-visually-hidden">{label} </span>
-                                      {temperature(record.temp)}
-                                    </span>
-                                  </Fragment>
-                                )
-                              })}
-                            </span>
-                          </span>
-                        </li>
-                      ))}
-                </ol>
+                              {temperature(record.temp)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    ))}
+                  </table>
+                )}
               </div>
               <div
                 className={view === 'chart' ? 'weather-forecast-pane' : 'weather-forecast-pane weather-forecast-pane--hidden'}
                 aria-hidden={view !== 'chart'}
               >
-                <WeatherForecastChart records={forecast.records} />
+                <WeatherForecastChart records={records} />
               </div>
             </div>
           )}

@@ -440,26 +440,68 @@
   min-width: 0;
 }
 
-.weather-forecast-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-
 // Compact enough to sit beside the title in the forecast column.
-.weather-forecast-range,
 .weather-forecast-view {
   flex: none;
 
   .segment {
     min-width: 0;
+    gap: var(--app-space-1);
     height: 26px;
     padding: 0 var(--app-space-2);
     font-size: var(--app-text-sm);
     white-space: nowrap;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+}
+
+.weather-forecast-tabs {
+  display: flex;
+  gap: var(--app-space-5);
+  margin-top: calc(var(--app-space-1) * -1);
+  border-bottom: 1px solid var(--app-border);
+}
+
+.weather-forecast-tab {
+  position: relative;
+  padding: 0 0 var(--app-space-2);
+  border: 0;
+  background: transparent;
+  color: var(--app-fg-muted);
+  font: inherit;
+  font-size: var(--app-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--app-transition);
+
+  &:hover {
+    color: var(--app-fg);
+  }
+
+  &:focus-visible {
+    outline: none;
+    border-radius: var(--app-radius-sm);
+    box-shadow: var(--app-focus-ring);
+  }
+
+  &--active {
+    color: var(--app-accent-soft-fg);
+    font-weight: 600;
+
+    &::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      bottom: -1px;
+      left: 0;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--app-accent);
+    }
   }
 }
 
@@ -558,72 +600,119 @@
   overscroll-behavior: contain;
 }
 
-.weather-forecast-days {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+.weather-forecast-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
 
-.weather-forecast-day {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  padding: var(--app-space-2) 0;
-
-  & + & {
-    border-top: 1px solid var(--app-border);
+  th,
+  td {
+    padding: var(--app-space-2) 4px;
+    overflow: hidden;
+    text-align: left;
+    vertical-align: middle;
   }
-}
 
-.weather-forecast-when {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--app-space-2);
-  min-width: 0;
+  th.num,
+  td.num {
+    text-align: right;
+  }
 
-  time {
-    flex: none;
-    font-weight: 500;
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: var(--app-space-1);
+    padding-bottom: var(--app-space-2);
+    border-bottom: 1px solid var(--app-border);
+    background: var(--app-surface);
+    color: var(--app-fg-subtle);
+    font-size: var(--app-text-xs);
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
     white-space: nowrap;
+
+    svg {
+      display: inline-block;
+      margin-right: 3px;
+      vertical-align: -2px;
+    }
   }
-}
 
-.weather-forecast-day--group {
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--app-space-1);
-}
+  tbody td {
+    border-bottom: 1px solid var(--app-border);
+  }
 
-.weather-forecast-day-heading {
-  font-weight: 600;
-}
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
 
-.weather-forecast-records {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  th:nth-child(3),
+  td:nth-child(3) {
+    padding-right: 1px;
+  }
 
-.weather-forecast-record {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-3);
-  padding: var(--app-space-1) 0;
+  &--days {
+    // The weather column takes whatever the fixed-date, precipitation and temperature columns leave.
+    col:nth-child(1) {
+      width: 74px;
+    }
 
-  & + & {
-    border-top: 1px solid var(--app-border);
+    col:nth-child(3) {
+      width: 90px;
+    }
+
+    col:nth-child(4) {
+      width: 76px;
+    }
+
+    col:nth-child(5) {
+      width: 68px;
+    }
+
+    // Keep a consistent gap between Precipitation → Night → Day.
+    th:nth-child(4),
+    td:nth-child(4),
+    th:nth-child(5),
+    td:nth-child(5) {
+      padding-right: var(--app-space-1);
+      text-align: left;
+    }
+
+    th:nth-child(4),
+    td:nth-child(4) {
+      padding-left: var(--app-space-3);
+    }
+
+    th:nth-child(5),
+    td:nth-child(5) {
+      padding-left: var(--app-space-1);
+    }
+  }
+
+  &--records {
+    col:nth-child(1) {
+      width: 12%;
+    }
+
+    col:nth-child(2) {
+      width: 54%;
+    }
+
+    col:nth-child(3) {
+      width: 21%;
+    }
+
+    col:nth-child(4) {
+      width: 13%;
+    }
   }
 }
 
 .weather-forecast-description {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--app-space-1);
   min-width: 0;
@@ -632,58 +721,93 @@
 }
 
 .weather-forecast-condition {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.weather-forecast-temps {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--app-space-1);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.weather-forecast-values {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--app-space-2);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.weather-forecast-precip {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--app-weather-rain);
+.weather-forecast-table-date,
+.weather-forecast-table-time {
+  color: var(--app-fg);
   font-size: var(--app-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  time {
+    white-space: nowrap;
+  }
+}
+
+.weather-forecast-table-time {
+  color: var(--app-fg-muted);
   font-weight: 500;
+}
+
+.weather-forecast-table-temp {
+  color: var(--app-fg);
+  font-size: var(--app-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.weather-forecast-temp {
+.weather-forecast-temp-chip {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 2px;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: var(--app-radius-sm);
+  font-size: var(--app-text-xs);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+
+  svg {
+    flex: none;
+  }
 
   &--night {
+    background: var(--app-weather-night-soft);
     color: var(--app-weather-night);
   }
 
   &--day {
+    background: var(--app-weather-day-soft);
     color: var(--app-weather-day);
   }
 }
 
-.weather-forecast-temp-sep {
-  color: var(--app-fg-subtle);
+.weather-forecast-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 25px;
+  padding: 0 6px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-weather-rain-soft);
+  color: var(--app-weather-rain);
+  font-size: var(--app-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  svg {
+    flex: none;
+  }
+}
+
+.weather-forecast-group-row th {
+  padding: var(--app-space-3) 4px var(--app-space-1);
+  border-bottom: 0;
+  color: var(--app-fg);
+  font-size: var(--app-text-sm);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .weather-source {
@@ -743,11 +867,16 @@
       display: none;
     }
 
+    .weather-forecast-tabs {
+      margin-top: 0;
+    }
+
     .weather-forecast-message {
       padding: var(--app-space-2) 0;
     }
 
-    .weather-forecast-day {
+    .weather-forecast-table tbody td,
+    .weather-forecast-table thead th {
       border-color: var(--app-border-strong);
     }
   }
@@ -775,5 +904,75 @@
   .weather-forecast.weather-forecast--inline {
     padding-right: var(--app-space-4);
     padding-left: var(--app-space-4);
+  }
+}
+
+@media (max-width: 540px) {
+  .weather-forecast-table {
+    th,
+    td {
+      padding-right: 2px;
+      padding-left: 2px;
+    }
+
+    thead th svg {
+      display: none;
+    }
+  }
+
+  .weather-forecast-table--days {
+    col:nth-child(1) {
+      width: 20%;
+    }
+
+    col:nth-child(2) {
+      width: 24%;
+    }
+
+    col:nth-child(3) {
+      width: 20%;
+    }
+
+    col:nth-child(4),
+    col:nth-child(5) {
+      width: 18%;
+    }
+
+    th:nth-child(4),
+    td:nth-child(4) {
+      padding-left: var(--app-space-1);
+    }
+  }
+
+  .weather-forecast-table--records {
+    col:nth-child(1) {
+      width: 12%;
+    }
+
+    col:nth-child(2) {
+      width: 47%;
+    }
+
+    col:nth-child(3) {
+      width: 22%;
+    }
+
+    col:nth-child(4) {
+      width: 19%;
+    }
+  }
+
+  .weather-forecast-table-date time {
+    white-space: normal;
+  }
+
+  .weather-forecast-temp-chip,
+  .weather-forecast-pill {
+    gap: 2px;
+    padding: 0 4px;
+
+    svg {
+      display: none;
+    }
   }
 }
