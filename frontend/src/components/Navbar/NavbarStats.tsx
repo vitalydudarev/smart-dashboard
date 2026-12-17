@@ -26,6 +26,8 @@ function useUsdRate(): RateState {
   return state
 }
 
+const PAGE_TITLE = 'Smart Dashboard'
+
 /**
  * The USD/BYN rate and the temperature at the starred (or nearest) station, side by side in the navbar;
  * each links to its page. A value that has not loaded, or failed to, shows as a dash.
@@ -34,6 +36,12 @@ function NavbarStats() {
   const rate = useUsdRate()
   const weather = useShownWeather()
   const condition = weather.status === 'loaded' ? weather.weather.condition : ''
+
+  // Keep the browser tab title in step with the weather widget's current temperature.
+  useEffect(() => {
+    document.title =
+      weather.status === 'loaded' ? `${PAGE_TITLE} — ${formatTemperature(weather.weather.temperature)}` : PAGE_TITLE
+  }, [weather])
 
   return (
     <>
