@@ -58,6 +58,10 @@ provider is kept for tests.
 - `GET /api/bus/schedule` – today's departures from the Minsk bus station, with route, time, tickets
   left and platform, including routes that left in the past hour and are kept for the bus page, from
   the [Minsktrans board](https://minsktrans.by/tablo/minsktrans.html)
+- `GET /api/border/queues?point=brest&date=2026-12-21` – how many trucks, passenger cars and buses
+  are waiting to leave Belarus at a border crossing point, by time of day; `point` is one of
+  `stone_log`, `benekainys`, `grigorov`, `bruzgi`, `berestovitsa`, `kozlovichi`, `brest` and `date`
+  defaults to today in Minsk, from the [State Border Committee's queue archive](https://gpk.gov.by/situation-at-the-border/arkhiv-ocheredey/)
 
 NBRB and Frankfurter requests time out after 5 seconds; the API then answers `502` and the frontend
 shows `—`. The NBRB currency list is cached for a day and every fetched daily rate for the life of
@@ -97,3 +101,12 @@ the routes the board shows without a number, except the few local or unknown rou
 — in Minsk time, refreshing every 30 minutes. Clicking it opens `/bus` filtered to the same
 international routes; the switch there shows either those or the whole day's board, including the
 retained past routes in a muted color. The next four departures are marked and earlier ones dimmed.
+
+Border queues come from the State Border Committee's archive, which records the trucks, passenger
+cars and buses (`G`, `L` and `A` for the exit direction) every two hours; a `-` count stays empty
+rather than becoming zero. The backend caches each point and day for 10 minutes and serves the
+previous records after a failed refresh, backing off for 30 seconds. The widget shows the latest
+record for Каменный Лог, Брест and Берестовица and refreshes every 10 minutes; clicking it opens
+`/border`, today's table at the selected crossing point, with a selector grouped by country
+(Lithuania, Latvia, Poland and an empty Ukraine group) whose choice is kept in the URL as
+`?point=`. A missing `date` on the API means today in Minsk.

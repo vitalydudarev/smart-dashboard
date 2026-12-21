@@ -1,3 +1,4 @@
+import BorderWidget from '../../components/BorderWidget/BorderWidget.tsx'
 import BusWidget from '../../components/BusWidget/BusWidget.tsx'
 import FootballWidget from '../../components/FootballWidget/FootballWidget.tsx'
 import RateWidget from '../../components/RateWidget/RateWidget.tsx'
@@ -11,6 +12,7 @@ function DashboardPage() {
       <WeatherWidget />
       <FootballWidget />
       <BusWidget />
+      <BorderWidget />
     </div>
   )
 }

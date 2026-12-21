@@ -68,6 +68,15 @@ Base URL: `https://minsktrans.by` — `busBaseURL` in [backend/bus.go](backend/b
 | --- | --- | --- | --- |
 | `https://minsktrans.by/tablo/minsktrans.html` | — | `departures` | `GET /api/bus/schedule` |
 
+## State Border Committee — gpk.gov.by (border queues)
+
+Base URL: `https://gpk.gov.by` — `borderBaseURL` in [backend/border.go](backend/border.go).
+Requests are form-encoded POSTs with browser `Origin`, `Referer` and `User-Agent` headers.
+
+| Upstream URL | Form body | Client method | Used by |
+| --- | --- | --- | --- |
+| `https://gpk.gov.by/local/ajax/order-archive.php` | `ppr`, `date` (`DD.MM.YYYY`) | `queues` | `GET /api/border/queues` |
+
 ## Frontend (loaded directly by the browser)
 
 | URL | Purpose | Where |

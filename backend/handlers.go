@@ -22,6 +22,8 @@ type server struct {
 	football *footballService
 	// Serves /api/bus; nil leaves the bus schedule unavailable.
 	bus *busService
+	// Serves /api/border; nil leaves border queues unavailable.
+	border *borderService
 }
 
 func newServer(providers ...rateProvider) *server {
@@ -47,6 +49,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/weather/precipitation/region", s.handleWeatherImage(staticMap("RB_PRC")))
 	mux.HandleFunc("GET /api/football/matches", s.handleFootballMatches)
 	mux.HandleFunc("GET /api/bus/schedule", s.handleBusSchedule)
+	mux.HandleFunc("GET /api/border/queues", s.handleBorderQueues)
 	return mux
 }
 
@@ -441,6 +444,67 @@ func (s *server) handleBusSchedule(w http.ResponseWriter, r *http.Request) {
 		Departures: board.Departures,
 		UpdatedAt:  board.FetchedAt,
 		Source:     s.bus.source(),
+	})
+}
+
+type borderQueuesResponse struct {
+	// The crossing point's key, e.g. "brest".
+	Point string `json:"point"`
+	// The day the records are for, as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Queue lengths by time of day, earliest first; times are in Minsk.
+	Records []borderQueueRecord `json:"records"`
+	// When the backend last fetched the archive.
+	UpdatedAt time.Time `json:"updatedAt"`
+	Source    Source    `json:"source"`
+}
+
+// GET /api/border/queues?point=brest&date=2026-12-21 (today in Minsk when date is left out): the
+// trucks, passenger cars and buses waiting to leave Belarus at one crossing point, by time of day.
+func (s *server) handleBorderQueues(w http.ResponseWriter, r *http.Request) {
+	if s.border == nil {
+		writeError(w, http.StatusServiceUnavailable, "border queues are not configured")
+		return
+	}
+
+	query := r.URL.Query()
+	point := query.Get("point")
+	if point == "" {
+		writeError(w, http.StatusBadRequest, "point is required")
+		return
+	}
+	if !isBorderPoint(point) {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown border crossing point %q", point))
+		return
+	}
+
+	date := s.border.today()
+	if raw := query.Get("date"); raw != "" {
+		parsed, err := time.Parse(dateLayout, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "date must be a date as YYYY-MM-DD")
+			return
+		}
+		date = parsed
+	}
+
+	day, err := s.border.queues(r.Context(), point, date)
+	if err != nil {
+		log.Printf("%s: %v", borderSource.ID, err)
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s is unavailable", borderSource.Name))
+		return
+	}
+	if day.Records == nil {
+		day.Records = []borderQueueRecord{}
+	}
+	// The archive changes during the day; the backend caches it, so always ask the backend.
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, borderQueuesResponse{
+		Point:     point,
+		Date:      date.Format(dateLayout),
+		Records:   day.Records,
+		UpdatedAt: day.FetchedAt,
+		Source:    borderSource,
 	})
 }
 

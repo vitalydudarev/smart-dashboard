@@ -9,6 +9,7 @@ const RatesPage = lazy(() => import('./pages/RatesPage/RatesPage.tsx'))
 const WeatherPage = lazy(() => import('./pages/WeatherPage/WeatherPage.tsx'))
 const FootballPage = lazy(() => import('./pages/FootballPage/FootballPage.tsx'))
 const BusPage = lazy(() => import('./pages/BusPage/BusPage.tsx'))
+const BorderPage = lazy(() => import('./pages/BorderPage/BorderPage.tsx'))
 
 function App() {
   return (
@@ -22,6 +23,7 @@ function App() {
             <Route path="weather" element={<WeatherPage />} />
             <Route path="football" element={<FootballPage />} />
             <Route path="bus" element={<BusPage />} />
+            <Route path="border" element={<BorderPage />} />
           </Routes>
         </Suspense>
       </main>

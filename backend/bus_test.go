@@ -118,7 +118,10 @@ func TestParseBusDepartures(t *testing.T) {
 
 func TestBusSchedule(t *testing.T) {
 	fake := &fakeMinsktrans{}
-	handler, _ := newBusTestServer(t, fake)
+	handler, service := newBusTestServer(t, fake)
+	// The fake page is for 13 December; a fixed clock keeps its departures from ageing out.
+	now := time.Date(2026, time.December, 13, 0, 0, 0, 0, minskZone)
+	service.now = func() time.Time { return now }
 
 	var got busScheduleResponse
 	if code := get(t, handler, "/api/bus/schedule", &got); code != http.StatusOK {
