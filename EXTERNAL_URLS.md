@@ -77,6 +77,15 @@ Requests are form-encoded POSTs with browser `Origin`, `Referer` and `User-Agent
 | --- | --- | --- | --- |
 | `https://gpk.gov.by/local/ajax/order-archive.php` | `ppr`, `date` (`DD.MM.YYYY`) | `queues` | `GET /api/border/queues` |
 
+## Polish Border Guard — granica.gov.pl (estimated waiting times)
+
+Base URL: `https://granica.gov.pl` — `polandBaseURL` in [backend/poland.go](backend/poland.go).
+The backend reads the HTML waiting-time table with a browser `User-Agent`.
+
+| Upstream URL | Query parameters | Client method | Used by |
+| --- | --- | --- | --- |
+| `https://granica.gov.pl/index.php/en/waiting-time/belarus` | — | `waits` | `GET /api/border/poland` |
+
 ## Frontend (loaded directly by the browser)
 
 | URL | Purpose | Where |

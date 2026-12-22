@@ -29,3 +29,30 @@ export interface BorderQueues {
 export function fetchBorderQueues(point: string, signal?: AbortSignal, date?: string): Promise<BorderQueues> {
   return getJson('/api/border/queues', date ? { point, date } : { point }, signal)
 }
+
+/** Estimated waiting time in hours to leave Poland toward Belarus at one crossing. */
+export interface PolandWait {
+  /** The crossing point's key in this app, e.g. "brest". */
+  point: string
+  /** Estimated waiting time in hours; null when the Polish page has no data for the category. */
+  trucks: number | null
+  cars: number | null
+  buses: number | null
+  /** When the Polish page last updated the crossing, as HH:MM Polish time; empty when unknown. */
+  updatedTime: string
+}
+
+export interface PolandWaits {
+  /** The day the Polish page's data is for, as YYYY-MM-DD. */
+  date: string
+  /** The crossings facing the app's Belarusian points. */
+  points: PolandWait[]
+  /** When the backend last fetched the Polish page. */
+  updatedAt: string
+  source: RateSource
+}
+
+/** Estimated waiting times for vehicles leaving Poland toward Belarus, updated eight times a day. */
+export function fetchPolandWaits(signal?: AbortSignal): Promise<PolandWaits> {
+  return getJson('/api/border/poland', {}, signal)
+}

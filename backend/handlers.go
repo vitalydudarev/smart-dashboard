@@ -24,6 +24,8 @@ type server struct {
 	bus *busService
 	// Serves /api/border; nil leaves border queues unavailable.
 	border *borderService
+	// Serves /api/border/poland; nil leaves Polish waiting times unavailable.
+	poland *polandService
 }
 
 func newServer(providers ...rateProvider) *server {
@@ -50,6 +52,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/football/matches", s.handleFootballMatches)
 	mux.HandleFunc("GET /api/bus/schedule", s.handleBusSchedule)
 	mux.HandleFunc("GET /api/border/queues", s.handleBorderQueues)
+	mux.HandleFunc("GET /api/border/poland", s.handlePolandWaits)
 	return mux
 }
 
@@ -505,6 +508,43 @@ func (s *server) handleBorderQueues(w http.ResponseWriter, r *http.Request) {
 		Records:   day.Records,
 		UpdatedAt: day.FetchedAt,
 		Source:    borderSource,
+	})
+}
+
+type polandWaitsResponse struct {
+	// The day the Polish page's data is for, as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Estimated waiting times in hours for the crossings facing the app's Belarusian points.
+	Points []polandWait `json:"points"`
+	// When the backend last fetched the Polish page.
+	UpdatedAt time.Time `json:"updatedAt"`
+	Source    Source    `json:"source"`
+}
+
+// GET /api/border/poland: estimated waiting times in hours for vehicles leaving Poland toward
+// Belarus, as published on granica.gov.pl (updated eight times a day).
+func (s *server) handlePolandWaits(w http.ResponseWriter, r *http.Request) {
+	if s.poland == nil {
+		writeError(w, http.StatusServiceUnavailable, "Polish border waits are not configured")
+		return
+	}
+
+	snapshot, err := s.poland.waits(r.Context())
+	if err != nil {
+		log.Printf("%s: %v", polandSource.ID, err)
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("%s is unavailable", polandSource.Name))
+		return
+	}
+	if snapshot.Points == nil {
+		snapshot.Points = []polandWait{}
+	}
+	// The Polish page changes during the day; the backend caches it, so always ask the backend.
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, polandWaitsResponse{
+		Date:      snapshot.Date,
+		Points:    snapshot.Points,
+		UpdatedAt: snapshot.FetchedAt,
+		Source:    polandSource,
 	})
 }
 

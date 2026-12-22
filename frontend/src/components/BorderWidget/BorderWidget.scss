@@ -112,6 +112,30 @@
   color: var(--app-fg-subtle);
 }
 
+.border-widget-poland {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-2);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.border-widget-poland-label {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.border-widget-poland .border-widget-stat-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.border-widget-poland--error {
+  color: var(--app-warning);
+}
+
 .border-widget-no-data,
 .border-widget-message {
   flex: 1;

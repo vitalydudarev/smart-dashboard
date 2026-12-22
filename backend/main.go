@@ -29,6 +29,7 @@ func main() {
 	srv.weather = newWeatherService(newPogodaClient(pogodaBaseURL))
 	srv.bus = newBusService(newBusClient(busBaseURL))
 	srv.border = newBorderService(newBorderClient(borderBaseURL))
+	srv.poland = newPolandService(newPolandClient(polandBaseURL))
 	if key := os.Getenv("API_FOOTBALL_KEY"); key != "" {
 		srv.football = newFootballService(newFootballClient(footballBaseURL, key), defaultFootballCachePath())
 	} else {

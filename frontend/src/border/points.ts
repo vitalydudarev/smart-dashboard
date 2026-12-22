@@ -40,3 +40,16 @@ export const BORDER_WIDGET_POINT_KEYS: readonly string[] = BORDER_WIDGET_POINTS.
 export function findBorderPoint(key: string | null): BorderPoint | undefined {
   return BORDER_POINTS.find((point) => point.key === key)
 }
+
+/** The Polish crossing opposite each of the app's points on the Polish border, as granica.gov.pl names it. */
+const POLISH_CROSSINGS: Readonly<Record<string, string>> = {
+  bruzgi: 'Kuźnica',
+  berestovitsa: 'Bobrowniki',
+  kozlovichi: 'Koroszczyn (Kukuryki)',
+  brest: 'Terespol',
+}
+
+/** The Polish crossing name for one of the app's points, or undefined for other borders. */
+export function polishCrossing(key: string): string | undefined {
+  return POLISH_CROSSINGS[key]
+}

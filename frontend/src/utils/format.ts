@@ -69,6 +69,11 @@ export const formatSignedTemperature = (celsius: number) => signedTemperature.fo
 export const formatHumidity = (percent: number) => humidity.format(percent / 100)
 export const formatDateTime = (iso: string) => dateTime.format(new Date(iso))
 
+const hours = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 2 })
+
+/** Estimated waiting time in hours, e.g. "3 h" or "0.5 h"; a missing value shows as a dash. */
+export const formatHours = (value: number | null) => (value == null ? '—' : `${hours.format(value)} h`)
+
 const distance = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
 const nearDistance = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 

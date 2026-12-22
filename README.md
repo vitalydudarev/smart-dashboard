@@ -62,6 +62,10 @@ provider is kept for tests.
   are waiting to leave Belarus at a border crossing point, by time of day; `point` is one of
   `stone_log`, `benekainys`, `grigorov`, `bruzgi`, `berestovitsa`, `kozlovichi`, `brest` and `date`
   defaults to today in Minsk, from the [State Border Committee's queue archive](https://gpk.gov.by/situation-at-the-border/arkhiv-ocheredey/)
+- `GET /api/border/poland` – estimated waiting times in hours for trucks, passenger cars and buses
+  to leave Poland toward Belarus at the crossings facing `bruzgi` (Kuźnica), `berestovitsa`
+  (Bobrowniki), `kozlovichi` (Koroszczyn/Kukuryki) and `brest` (Terespol), from
+  [granica.gov.pl](https://granica.gov.pl/index.php/en/waiting-time/belarus)
 
 NBRB and Frankfurter requests time out after 5 seconds; the API then answers `502` and the frontend
 shows `—`. The NBRB currency list is cached for a day and every fetched daily rate for the life of
@@ -109,4 +113,8 @@ previous records after a failed refresh, backing off for 30 seconds. The widget 
 record for Каменный Лог, Брест and Берестовица and refreshes every 10 minutes; clicking it opens
 `/border`, today's table at the selected crossing point, with a selector grouped by country
 (Lithuania, Latvia, Poland and an empty Ukraine group) whose choice is kept in the URL as
-`?point=`. A missing `date` on the API means today in Minsk.
+`?point=`. A missing `date` on the API means today in Minsk. For the Polish points the backend also
+reads granica.gov.pl's page of estimated waiting times (in hours, updated eight times a day), caches
+it for 10 minutes and serves the previous snapshot after a failure. The page shows those estimates
+in a "From Poland" card above the table for the selected Polish crossing, and the widget adds them
+under Брест and Берестовица.

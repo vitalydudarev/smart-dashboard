@@ -1,8 +1,9 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Bus, Car, Truck } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { BORDER_COUNTRIES, DEFAULT_BORDER_POINT, findBorderPoint } from '../../border/points.ts'
+import { BORDER_COUNTRIES, DEFAULT_BORDER_POINT, findBorderPoint, polishCrossing } from '../../border/points.ts'
 import { minskTime, useBorderQueues } from '../../border/useBorderQueues.ts'
-import { formatDate } from '../../utils/format.ts'
+import { usePolandWaits } from '../../border/usePolandWaits.ts'
+import { formatDate, formatHours } from '../../utils/format.ts'
 import './BorderPage.scss'
 
 /** Today's queues by time of day at one border crossing point, with a selector grouped by country. */
@@ -13,6 +14,11 @@ function BorderPage() {
   const state = useBorderQueues([point.key])
   const queues = state.status === 'loaded' ? state.data[0] : undefined
   const records = queues?.records ?? []
+
+  const polandState = usePolandWaits()
+  const crossing = polishCrossing(point.key)
+  const polandWait =
+    polandState.status === 'loaded' ? polandState.data.points.find((wait) => wait.point === point.key) : undefined
 
   const selectPoint = (next: string) =>
     setParams(
@@ -64,6 +70,65 @@ function BorderPage() {
           </select>
         </label>
       </header>
+
+      {crossing && (
+        <section
+          className="border-poland"
+          aria-labelledby="border-poland-title"
+          aria-busy={polandState.status === 'loading'}
+        >
+          <div className="border-poland-head">
+            <h2 id="border-poland-title" className="border-poland-title">
+              <span className="border-poland-badge" aria-hidden="true">
+                PL
+              </span>
+              Estimated wait from Poland
+            </h2>
+            <p className="border-poland-meta">
+              Exit from Poland to Belarus via {crossing}
+              {polandWait?.updatedTime && (
+                <>
+                  {' '}
+                  · Updated <time dateTime={polandWait.updatedTime}>{polandWait.updatedTime}</time> Polish time
+                </>
+              )}
+            </p>
+          </div>
+          {polandState.status === 'loading' ? (
+            <p className="border-poland-message">Loading Polish waiting times…</p>
+          ) : polandState.status === 'error' ? (
+            <p className="border-poland-message border-warning" role="status">
+              Polish waiting times are currently unavailable
+            </p>
+          ) : polandWait ? (
+            <dl className="border-poland-stats">
+              <div className="border-poland-stat">
+                <dt>
+                  <Truck size={14} aria-hidden="true" />
+                  Trucks
+                </dt>
+                <dd>{formatHours(polandWait.trucks)}</dd>
+              </div>
+              <div className="border-poland-stat">
+                <dt>
+                  <Car size={14} aria-hidden="true" />
+                  Passenger cars
+                </dt>
+                <dd>{formatHours(polandWait.cars)}</dd>
+              </div>
+              <div className="border-poland-stat">
+                <dt>
+                  <Bus size={14} aria-hidden="true" />
+                  Buses
+                </dt>
+                <dd>{formatHours(polandWait.buses)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <p className="border-poland-message">No Polish waiting-time data for this crossing</p>
+          )}
+        </section>
+      )}
 
       {state.status === 'loading' ? (
         <p className="border-message">Loading queues…</p>
