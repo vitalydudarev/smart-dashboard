@@ -116,74 +116,37 @@ function useNearViewport<T extends Element>(watching: boolean) {
 }
 
 /**
- * One station; its weather loads when the row scrolls into view, so a long list stays cheap, and
- * refreshes every 10 minutes while the row stays near the screen. Clicking the row shows its
- * forecast: beside the list, or on narrow screens in `forecast` under the row, which then expands
- * and collapses. The star beside it makes the station the one the dashboard shows.
+ * Latest observation for one station, loaded while `active` and refreshed every 10 minutes. A row
+ * loads only while near the viewport; the selected station's detail header stays active.
  */
-function StationRow({
-  station,
-  position,
-  total,
-  coords,
-  selected,
-  expandable,
-  onSelect,
-  cache,
-  forecast,
-}: {
-  station: WeatherLocation
-  /** 1-based position in the list, for assistive technology when only a window of rows is mounted. */
-  position: number
-  total: number
-  coords: Coordinates | null
-  selected: boolean
-  expandable: boolean
-  onSelect: (id: number) => void
-  /** Observations already loaded on this page, so scrolling a row away and back does not blank it. */
-  cache: Map<number, Weather>
-  forecast?: ReactNode
-}) {
+function useStationWeather(
+  stationId: number,
+  coords: Coordinates | null,
+  active: boolean,
+  cache: Map<number, Weather>,
+): StationWeatherState {
   const [state, setState] = useState<StationWeatherState>(() => {
-    const cached = cache.get(station.id)
+    const cached = cache.get(stationId)
     return cached ? { status: 'loaded', weather: cached } : { status: 'pending' }
   })
-  const [defaultId, setDefaultId] = useDefaultStation()
-  const isDefault = defaultId === station.id
-  const button = useRef<HTMLButtonElement>(null)
-  // Where the row was on screen when clicked. Opening it can close a forecast above it, which would
-  // otherwise pull the row up and out of view.
-  const clickedAt = useRef<number | null>(null)
 
-  useLayoutEffect(() => {
-    if (clickedAt.current == null || !button.current) return
-    const shift = button.current.getBoundingClientRect().top - clickedAt.current
-    clickedAt.current = null
-    if (shift !== 0) window.scrollBy(0, shift)
-  }, [selected])
-
-  const [ref, visible] = useNearViewport<HTMLLIElement>(true)
-
-  // Load while the row is near the screen, refreshing every 10 minutes. A row scrolled away cancels
-  // any request and its timer, so a fast scroll does not leave a queue of requests behind; it loads
-  // again if it comes back.
   useEffect(() => {
-    if (!visible) return
+    if (!active) return
     let controller: AbortController | undefined
     const load = () => {
       controller?.abort()
       const current = new AbortController()
       controller = current
-      fetchStationWeather(station.id, coords, current.signal)
+      fetchStationWeather(stationId, coords, current.signal)
         .then((weather) => {
           if (current.signal.aborted) return
-          cache.set(station.id, weather)
+          cache.set(stationId, weather)
           setState({ status: 'loaded', weather })
         })
         .catch((error: unknown) => {
           if (current.signal.aborted) return
           if (error instanceof HttpError && error.status === 404) {
-            cache.delete(station.id)
+            cache.delete(stationId)
             setState({ status: 'missing' })
           } else {
             console.error(error)
@@ -198,8 +161,58 @@ function StationRow({
       window.clearInterval(timer)
       controller?.abort()
     }
-  }, [visible, station.id, coords, cache])
+  }, [active, stationId, coords, cache])
 
+  return state
+}
+
+/**
+ * One station; its weather loads when the row scrolls into view, so a long list stays cheap, and
+ * refreshes every 10 minutes while the row stays near the screen. Clicking the row shows its
+ * forecast: beside the list, or on narrow screens in `forecast` under the row, which then expands
+ * and collapses. The star beside it makes the station the one the dashboard shows.
+ */
+function StationRow({
+  station,
+  position,
+  total,
+  coords,
+  selected,
+  expanded,
+  expandable,
+  onSelect,
+  cache,
+  forecast,
+}: {
+  station: WeatherLocation
+  /** 1-based position in the list, for assistive technology when only a window of rows is mounted. */
+  position: number
+  total: number
+  coords: Coordinates | null
+  selected: boolean
+  expanded: boolean
+  expandable: boolean
+  onSelect: (id: number) => void
+  /** Observations already loaded on this page, so scrolling a row away and back does not blank it. */
+  cache: Map<number, Weather>
+  forecast?: ReactNode
+}) {
+  const [defaultId, setDefaultId] = useDefaultStation()
+  const isDefault = defaultId === station.id
+  const button = useRef<HTMLButtonElement>(null)
+  // Where the row was on screen when clicked. Opening it can close a forecast above it, which would
+  // otherwise pull the row up and out of view.
+  const clickedAt = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    if (clickedAt.current == null || !button.current) return
+    const shift = button.current.getBoundingClientRect().top - clickedAt.current
+    clickedAt.current = null
+    if (shift !== 0) window.scrollBy(0, shift)
+  }, [selected, expanded])
+
+  const [ref, visible] = useNearViewport<HTMLLIElement>(true)
+  const state = useStationWeather(station.id, coords, visible, cache)
   const weather = state.status === 'loaded' ? state.weather : null
 
   return (
@@ -211,12 +224,12 @@ function StationRow({
       aria-setsize={total}
       aria-busy={state.status === 'pending'}
     >
-      <div className="weather-station-row">
+      <div className={selected ? 'weather-station-row weather-station-row--selected' : 'weather-station-row'}>
         <button
           type="button"
           className="weather-station-button"
           aria-pressed={expandable ? undefined : selected}
-          aria-expanded={expandable ? selected : undefined}
+          aria-expanded={expandable ? expanded : undefined}
           ref={button}
           onClick={(event) => {
             clickedAt.current = event.currentTarget.getBoundingClientRect().top
@@ -224,38 +237,10 @@ function StationRow({
           }}
         >
           <div className="weather-station-place">
-            <span className="weather-station-name">
-              {selected ? `${station.name}, ${station.country}` : station.name}
-            </span>
-            {selected && <span className="weather-station-distance">{formatDistance(station.distanceKm)} away</span>}
+            <span className="weather-station-name">{station.name}</span>
           </div>
           <div className="weather-station-reading">
             <span className="weather-station-temperature">{weather ? formatTemperature(weather.temperature) : '—'}</span>
-            {selected && (
-              <span className="weather-station-detail">
-                {weather ? (
-                  <>
-                    <span className="weather-station-humidity">
-                      <Droplets size={14} aria-hidden="true" />
-                      <span className="app-visually-hidden">Humidity </span>
-                      {weather.humidity != null ? formatHumidity(weather.humidity) : '—'}
-                    </span>
-                    {weather.condition && (
-                      <span className="weather-station-condition" title={weather.condition}>
-                        {weather.condition}
-                      </span>
-                    )}
-                    <time dateTime={weather.measuredAt}>{formatDateTime(weather.measuredAt)}</time>
-                  </>
-                ) : state.status === 'missing' ? (
-                  'No current observation'
-                ) : state.status === 'error' ? (
-                  <span className="weather-station-warning">Unavailable</span>
-                ) : (
-                  'Loading…'
-                )}
-              </span>
-            )}
           </div>
         </button>
         <button
@@ -313,9 +298,73 @@ function ForecastDayPrecipitation({ records }: { records: ForecastRecord[] }) {
   )
 }
 
+/** The selected station's current observation at the top of the forecast pane. */
+function StationWeatherHero({
+  station,
+  coords,
+  cache,
+}: {
+  station: WeatherLocation
+  coords: Coordinates | null
+  cache: Map<number, Weather>
+}) {
+  const state = useStationWeather(station.id, coords, true, cache)
+  const weather = state.status === 'loaded' ? state.weather : null
+  const distance = `${formatDistance(station.distanceKm)} away`
+
+  return (
+    <header className="weather-station-hero" aria-busy={state.status === 'pending'}>
+      <div className="weather-station-hero-place">
+        <span className="weather-station-hero-name">
+          {station.name}, {station.country}
+        </span>
+        <span className="weather-station-hero-distance">{distance}</span>
+      </div>
+      <div className="weather-station-hero-main">
+        <span className="weather-station-hero-temperature">
+          {weather ? formatTemperature(weather.temperature) : '—'}
+        </span>
+        {weather ? (
+          <>
+            {weather.condition && (
+              <span className="weather-station-hero-icon">
+                <WeatherConditionIcon condition={weather.condition} size={26} />
+              </span>
+            )}
+            <div className="weather-station-hero-condition">
+              {weather.condition && (
+                <span className="weather-station-hero-condition-name">{weather.condition}</span>
+              )}
+              <div className="weather-station-hero-meta">
+                <span className="weather-station-hero-meta-distance">{distance}</span>
+                <span className="weather-station-humidity">
+                  <Droplets size={14} aria-hidden="true" />
+                  <span className="app-visually-hidden">Humidity </span>
+                  {weather.humidity != null ? formatHumidity(weather.humidity) : '—'}
+                </span>
+                <time dateTime={weather.measuredAt}>{formatDateTime(weather.measuredAt)}</time>
+              </div>
+            </div>
+          </>
+        ) : state.status === 'missing' ? (
+          <span className="weather-station-hero-status">No current observation</span>
+        ) : state.status === 'error' ? (
+          <span className="weather-station-hero-status weather-station-warning" role="alert">
+            Unavailable
+          </span>
+        ) : (
+          <span className="weather-station-hero-status">Loading…</span>
+        )}
+      </div>
+    </header>
+  )
+}
+
 /** The selected station's forecast by day, fetched whenever the station or range changes and refreshed every 10 minutes. */
 function ForecastPanel({
   station,
+  coords,
+  cache,
   inline = false,
   view,
   onViewChange,
@@ -325,6 +374,8 @@ function ForecastPanel({
   onDaysHeightChange,
 }: {
   station: WeatherLocation
+  coords: Coordinates | null
+  cache: Map<number, Weather>
   inline?: boolean
   view: ForecastView
   onViewChange: (view: ForecastView) => void
@@ -436,12 +487,10 @@ function ForecastPanel({
       aria-label={`Forecast for ${station.name}`}
       aria-busy={loading}
     >
+      <StationWeatherHero key={station.id} station={station} coords={coords} cache={cache} />
       <header className="weather-forecast-header">
         <div className="weather-forecast-heading">
           <h2>Forecast</h2>
-          <span className="weather-forecast-place">
-            {station.name}, {station.country}
-          </span>
         </div>
         <div className="segmented weather-forecast-view" role="group" aria-label="Forecast view">
           {(
@@ -765,7 +814,7 @@ function WeatherImagePanel({
 
   return (
     <section className="weather-image" aria-label={shownTitle} aria-busy={state.status === 'loading'}>
-      <h2>
+      <h2 title={shownTitle}>
         {shownTitle}
         {state.status === 'loaded' && state.image.takenAt && (
           <>
@@ -809,12 +858,12 @@ function WeatherImagePanel({
 }
 
 /** Starting estimate of a station row's height until one has been measured, in CSS pixels. */
-const STATION_ROW_ESTIMATE = 71.5
+const STATION_ROW_ESTIMATE = 52
 /** Extra rows kept mounted above and below the visible window to avoid blank flashes while scrolling. */
 const STATION_OVERSCAN = 6
 
 interface StationListMetrics {
-  /** Measured row heights by station id; an expanded row on narrow screens is taller than the rest. */
+  /** Measured row heights by station id; on narrow screens the selected row also contains the forecast. */
   heights: ReadonlyMap<number, number>
   /** Height of an ordinary row, used for rows that have not been measured yet. */
   estimate: number
@@ -836,6 +885,7 @@ function StationList({
   onSelect,
   inlineForecast,
   inlineForecastId,
+  cache,
 }: {
   stations: WeatherLocation[]
   ariaLabel: string
@@ -846,6 +896,8 @@ function StationList({
   onSelect: (id: number) => void
   inlineForecast?: ReactNode
   inlineForecastId: number | null
+  /** Observations shared with the selected station's detail header. */
+  cache: Map<number, Weather>
 }) {
   const listRef = useRef<HTMLUListElement>(null)
   const [metrics, setMetrics] = useState<StationListMetrics>(() => ({
@@ -853,7 +905,6 @@ function StationList({
     estimate: STATION_ROW_ESTIMATE,
     estimateLocked: false,
   }))
-  const [cache] = useState(() => new Map<number, Weather>())
   const [scrollTop, setScrollTop] = useState(0)
   const [viewportHeight, setViewportHeight] = useState(0)
 
@@ -958,7 +1009,8 @@ function StationList({
           position={start + offset + 1}
           total={stations.length}
           coords={coords}
-          selected={expanded && station.id === selectedId}
+          selected={station.id === selectedId}
+          expanded={expanded && station.id === selectedId}
           expandable={expandable}
           onSelect={onSelect}
           cache={cache}
@@ -984,6 +1036,8 @@ function WeatherPage() {
   const [forecastRange, setForecastRange] = useState<ForecastRange>('days')
   // The "6 days" pane height, kept across stations and narrow-screen panel remounts.
   const [forecastDaysHeight, setForecastDaysHeight] = useState<number | null>(null)
+  // Observations shared by the station rows and the selected station's detail header.
+  const [weatherCache] = useState(() => new Map<number, Weather>())
   // On narrow screens the forecast opens under the selected row, which can be closed again.
   const narrow = useMediaQuery(NARROW_QUERY)
   const [collapsed, setCollapsed] = useState(false)
@@ -1080,11 +1134,28 @@ function WeatherPage() {
     }
   }
 
+  const coords = state.status === 'loaded' ? state.coords : null
+  const stationSearch = (
+    <label className="weather-search">
+      <Search className="weather-search-icon" size={16} aria-hidden="true" />
+      <span className="app-visually-hidden">Find a station</span>
+      <input
+        type="search"
+        placeholder="Find a station"
+        value={filter}
+        onChange={(event) => setFilter(event.target.value)}
+        disabled={state.status !== 'loaded'}
+      />
+    </label>
+  )
+
   const inlineForecast =
     narrow && expanded && selected ? (
       <ForecastPanel
         key={selected.id}
         station={selected}
+        coords={coords}
+        cache={weatherCache}
         inline
         view={forecastView}
         onViewChange={setForecastView}
@@ -1120,19 +1191,7 @@ function WeatherPage() {
           )}
         </div>
         <div className="weather-header-controls">
-          {view === 'stations' && (
-            <label className="weather-search">
-              <Search className="weather-search-icon" size={16} aria-hidden="true" />
-              <span className="app-visually-hidden">Find a location</span>
-              <input
-                type="search"
-                placeholder="Find a location"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                disabled={state.status !== 'loaded'}
-              />
-            </label>
-          )}
+          {view === 'stations' && narrow && stationSearch}
           <div className="segmented" role="group" aria-label="Weather view">
             {(
               [
@@ -1169,30 +1228,53 @@ function WeatherPage() {
       ) : (
         <>
           <div className="weather-content">
-            <StationList
-              stations={stations}
-              ariaLabel={favoriteFirst ? 'Weather stations, favorite first' : 'Weather stations, nearest first'}
-              coords={state.coords}
-              selectedId={selected ? selected.id : null}
-              expanded={expanded}
-              expandable={narrow}
-              onSelect={select}
-              inlineForecast={inlineForecast}
-              inlineForecastId={narrow && expanded && selected ? selected.id : null}
-            />
-            {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
-            {!narrow && (
-              <ForecastPanel
-                station={selected}
-                view={forecastView}
-                onViewChange={setForecastView}
-                range={forecastRange}
-                onRangeChange={setForecastRange}
-                daysHeight={forecastDaysHeight}
-                onDaysHeightChange={setForecastDaysHeight}
-              />
-            )}
+            <section className="weather-explorer" aria-label="Weather stations and forecast">
+              {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
+              {!narrow && (
+                <ForecastPanel
+                  station={selected}
+                  coords={coords}
+                  cache={weatherCache}
+                  view={forecastView}
+                  onViewChange={setForecastView}
+                  range={forecastRange}
+                  onRangeChange={setForecastRange}
+                  daysHeight={forecastDaysHeight}
+                  onDaysHeightChange={setForecastDaysHeight}
+                />
+              )}
+              <div className="weather-stations-pane">
+                <header className="weather-stations-head">
+                  <div className="weather-stations-heading">
+                    <span className="weather-stations-title">Stations</span>
+                    <span className="weather-stations-count">
+                      {stations.length} {stations.length === 1 ? 'station' : 'stations'}
+                    </span>
+                  </div>
+                  {!narrow && stationSearch}
+                  <span className="weather-stations-sort">
+                    {favoriteFirst ? 'Favorite first, then nearest first' : 'Nearest first'}
+                  </span>
+                </header>
+                <StationList
+                  stations={stations}
+                  ariaLabel={favoriteFirst ? 'Weather stations, favorite first' : 'Weather stations, nearest first'}
+                  coords={coords}
+                  cache={weatherCache}
+                  selectedId={selected ? selected.id : null}
+                  expanded={expanded}
+                  expandable={narrow}
+                  onSelect={select}
+                  inlineForecast={inlineForecast}
+                  inlineForecastId={narrow && expanded && selected ? selected.id : null}
+                />
+              </div>
+            </section>
             <div className="weather-images">
+              <div className="weather-images-heading">
+                <h2>Weather maps</h2>
+                <span>Latest radar, satellite and precipitation images</span>
+              </div>
               <WeatherImagePanel title="Radar" load={fetchRadarImage} />
               <WeatherImagePanel title="Satellite" load={fetchSatelliteImage} />
               <WeatherImagePanel title="Current weather map" load={currentWeatherMapImage} />
