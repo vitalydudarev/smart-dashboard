@@ -1014,14 +1014,14 @@
     min-height: 420px;
   }
 
-  // Thumbnails on top, the unified station explorer taking the rest of the height.
+  // The unified station explorer takes the available height, with the map thumbnails below it.
   .weather-content {
     flex: 1;
     grid-template-areas:
-      'images'
-      'explorer';
+      'explorer'
+      'images';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
   }
 
   .weather-explorer {
