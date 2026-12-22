@@ -225,35 +225,37 @@ function StationRow({
         >
           <div className="weather-station-place">
             <span className="weather-station-name">
-              {station.name}, {station.country}
+              {selected ? `${station.name}, ${station.country}` : station.name}
             </span>
-            <span className="weather-station-distance">{formatDistance(station.distanceKm)} away</span>
+            {selected && <span className="weather-station-distance">{formatDistance(station.distanceKm)} away</span>}
           </div>
           <div className="weather-station-reading">
             <span className="weather-station-temperature">{weather ? formatTemperature(weather.temperature) : '—'}</span>
-            <span className="weather-station-detail">
-              {weather ? (
-                <>
-                  <span className="weather-station-humidity">
-                    <Droplets size={14} aria-hidden="true" />
-                    <span className="app-visually-hidden">Humidity </span>
-                    {weather.humidity != null ? formatHumidity(weather.humidity) : '—'}
-                  </span>
-                  {weather.condition && (
-                    <span className="weather-station-condition" title={weather.condition}>
-                      {weather.condition}
+            {selected && (
+              <span className="weather-station-detail">
+                {weather ? (
+                  <>
+                    <span className="weather-station-humidity">
+                      <Droplets size={14} aria-hidden="true" />
+                      <span className="app-visually-hidden">Humidity </span>
+                      {weather.humidity != null ? formatHumidity(weather.humidity) : '—'}
                     </span>
-                  )}
-                  <time dateTime={weather.measuredAt}>{formatDateTime(weather.measuredAt)}</time>
-                </>
-              ) : state.status === 'missing' ? (
-                'No current observation'
-              ) : state.status === 'error' ? (
-                <span className="weather-station-warning">Unavailable</span>
-              ) : (
-                'Loading…'
-              )}
-            </span>
+                    {weather.condition && (
+                      <span className="weather-station-condition" title={weather.condition}>
+                        {weather.condition}
+                      </span>
+                    )}
+                    <time dateTime={weather.measuredAt}>{formatDateTime(weather.measuredAt)}</time>
+                  </>
+                ) : state.status === 'missing' ? (
+                  'No current observation'
+                ) : state.status === 'error' ? (
+                  <span className="weather-station-warning">Unavailable</span>
+                ) : (
+                  'Loading…'
+                )}
+              </span>
+            )}
           </div>
         </button>
         <button

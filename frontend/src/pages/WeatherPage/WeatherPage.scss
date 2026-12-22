@@ -86,14 +86,14 @@
   pointer-events: none;
 }
 
-// The list and the forecast share the first row on equal columns, and the map thumbnails span
-// both columns underneath them.
+// The forecast takes three of four columns, the list takes the last one, and the map thumbnails
+// span all four columns underneath them.
 .weather-content {
   display: grid;
   grid-template-areas:
-    'stations forecast'
-    'images images';
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+    'forecast forecast forecast stations'
+    'images images images images';
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-rows: auto auto;
   gap: var(--app-space-4);
   min-height: 0;
@@ -260,7 +260,7 @@
   color: var(--app-warning);
 }
 
-// The forecast beside the list and the maps under both columns.
+// The forecast beside the list and the maps under both.
 .weather-content > .weather-forecast {
   grid-area: forecast;
   // Keeps the list from collapsing while the forecast loads, or for a station without one.
