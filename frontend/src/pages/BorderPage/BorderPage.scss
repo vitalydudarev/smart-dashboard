@@ -47,18 +47,33 @@
   color: var(--app-warning);
 }
 
+.border-select {
+  position: relative;
+}
+
 .border-select select {
   height: 38px;
-  padding: 0 var(--app-space-3);
+  padding: 0 calc(var(--app-space-3) + var(--app-space-2) + 16px) 0 var(--app-space-3);
   border: 1px solid var(--app-border);
   border-radius: var(--app-radius);
   background: var(--app-surface);
+  appearance: none;
   cursor: pointer;
   transition: border-color var(--app-transition);
 
   &:hover {
     border-color: var(--app-border-strong);
   }
+}
+
+/* Nudged down and left a little from the select's centred right edge. */
+.border-select-arrow {
+  position: absolute;
+  top: calc(50% + 2px);
+  right: calc(var(--app-space-3) + 2px);
+  transform: translateY(-50%);
+  color: var(--app-fg-muted);
+  pointer-events: none;
 }
 
 .border-poland {

@@ -1,4 +1,4 @@
-import { ArrowLeft, Bus, Car, Truck } from 'lucide-react'
+import { ArrowLeft, Bus, Car, ChevronDown, Truck } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { BORDER_COUNTRIES, DEFAULT_BORDER_POINT, findBorderPoint, polishCrossing } from '../../border/points.ts'
 import { minskTime, useBorderQueues } from '../../border/useBorderQueues.ts'
@@ -68,6 +68,7 @@ function BorderPage() {
               ),
             )}
           </select>
+          <ChevronDown className="border-select-arrow" size={16} aria-hidden="true" />
         </label>
       </header>
 
