@@ -21,6 +21,10 @@ Start the frontend dev server; it proxies `/api` to the backend:
 cd frontend && npm run dev
 ```
 
+The dev server is reachable over the LAN on both HTTP (port 5173) and HTTPS (the next port, 5174).
+The HTTPS listener uses a self-signed certificate so geolocation works when the app is opened from
+a phone; accept the certificate warning on the device.
+
 ## API
 
 Pairs with BYN come from the official rates of the
