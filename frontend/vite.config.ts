@@ -2,41 +2,79 @@ import { getCertificate } from '@vitejs/plugin-basic-ssl'
 import react from '@vitejs/plugin-react'
 import { request as httpRequest } from 'node:http'
 import { createServer as createHttpsServer } from 'node:https'
-import { connect } from 'node:net'
+import { type AddressInfo, connect, createServer as createNetServer, type Server as NetServer, type Socket } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { type Plugin, defineConfig } from 'vite'
 
+/** The port the app is served on, for both HTTP and HTTPS. */
+const PUBLIC_PORT = 5173
+
+/** A free loopback port for Vite's own server, which the dual-protocol front proxies to. */
+function ephemeralPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createNetServer()
+    probe.once('error', reject)
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address()
+      const port = typeof address === 'object' && address ? address.port : 0
+      probe.close(() => resolve(port))
+    })
+  })
+}
+
 /**
- * Serves the dev server over HTTPS on the port after its HTTP port, so a phone on the LAN has a
- * secure context for geolocation while localhost keeps using plain HTTP. Proxies both regular
- * requests and the HMR WebSocket, since the Vite client connects to the page's own port.
+ * Puts one TCP listener in front of Vite that routes TLS connections (which start with byte 0x16)
+ * to an HTTPS terminator and everything else to Vite's HTTP server. That lets the dev server serve
+ * plain HTTP for desktop browsers and HTTPS, which phones need for geolocation, on the same port.
  */
-function httpsDevProxy(): Plugin {
+function dualProtocolDevServer(): Plugin {
   let certificate = ''
 
   return {
-    name: 'https-dev-proxy',
+    name: 'dual-protocol-dev-server',
     async configResolved(config) {
       certificate = await getCertificate(path.join(config.cacheDir, 'basic-ssl'))
     },
     configureServer(server) {
       const httpServer = server.httpServer
       if (!httpServer) return
+      const { logger } = server.config
 
-      let proxy: ReturnType<typeof createHttpsServer> | undefined
+      let publicPort = PUBLIC_PORT
+      let closing = false
+      let closeFront: (() => void) | undefined
 
-      const start = () => {
+      server.printUrls = () => {
+        logger.info('')
+        logger.info(`  ➜  Local:   http://localhost:${publicPort}/`)
+        logger.info(`  ➜  Local:   https://localhost:${publicPort}/`)
+        for (const addresses of Object.values(networkInterfaces())) {
+          for (const address of addresses ?? []) {
+            if (address.family === 'IPv4' && !address.internal) {
+              logger.info(`  ➜  Network: http://${address.address}:${publicPort}/`)
+              logger.info(`  ➜  Network: https://${address.address}:${publicPort}/`)
+            }
+          }
+        }
+      }
+
+      httpServer.once('close', () => {
+        closing = true
+        closeFront?.()
+      })
+
+      const start = async () => {
         const address = httpServer.address()
         if (!address || typeof address === 'string') return
-        const httpPort = address.port
-        const httpsPort = httpPort + 1
+        const internalPort = address.port
 
-        proxy = createHttpsServer({ cert: certificate, key: certificate }, (req, res) => {
+        // Terminates TLS and forwards the HTTP requests and HMR WebSocket to Vite.
+        const tlsProxy = createHttpsServer({ cert: certificate, key: certificate }, (req, res) => {
           const upstream = httpRequest(
             {
               hostname: '127.0.0.1',
-              port: httpPort,
+              port: internalPort,
               method: req.method,
               path: req.url,
               headers: req.headers,
@@ -53,9 +91,8 @@ function httpsDevProxy(): Plugin {
           req.pipe(upstream)
         })
 
-        // HMR opens a WebSocket to ws(s)://<page host>:<https port>, so tunnel upgrades too.
-        proxy.on('upgrade', (req, socket, head) => {
-          const upstream = connect(httpPort, '127.0.0.1', () => {
+        tlsProxy.on('upgrade', (req, socket, head) => {
+          const upstream = connect(internalPort, '127.0.0.1', () => {
             const lines = [`${req.method} ${req.url ?? '/'} HTTP/${req.httpVersion}`]
             for (let i = 0; i < req.rawHeaders.length; i += 2) {
               lines.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`)
@@ -69,34 +106,104 @@ function httpsDevProxy(): Plugin {
           socket.on('error', () => upstream.destroy())
         })
 
-        proxy.on('error', (error) => server.config.logger.warn(`HTTPS dev proxy: ${error.message}`))
-        proxy.listen(httpsPort, () => {
-          server.config.logger.info(`  ➜  HTTPS: https://localhost:${httpsPort}/`)
-          for (const addresses of Object.values(networkInterfaces())) {
-            for (const address of addresses ?? []) {
-              if (address.family === 'IPv4' && !address.internal) {
-                server.config.logger.info(`  ➜  HTTPS: https://${address.address}:${httpsPort}/`)
-              }
-            }
-          }
+        const tlsAddress = await new Promise<AddressInfo | null>((resolve, reject) => {
+          tlsProxy.once('error', reject)
+          tlsProxy.listen(0, '127.0.0.1', () => {
+            const bound = tlsProxy.address()
+            resolve(typeof bound === 'object' ? bound : null)
+          })
         })
+        if (!tlsAddress) return
+        if (closing) {
+          tlsProxy.close()
+          return
+        }
+        const tlsPort = tlsAddress.port
+
+        const sockets = new Set<Socket>()
+        const createFront = () =>
+          createNetServer((socket) => {
+            sockets.add(socket)
+            socket.once('close', () => sockets.delete(socket))
+            socket.once('data', (first) => {
+              socket.pause()
+              const targetPort = first[0] === 0x16 ? tlsPort : internalPort
+              const upstream = connect(targetPort, '127.0.0.1')
+              const destroy = () => {
+                socket.destroy()
+                upstream.destroy()
+              }
+              upstream.once('connect', () => {
+                upstream.write(first)
+                socket.pipe(upstream)
+                upstream.pipe(socket)
+                socket.resume()
+              })
+              upstream.on('error', destroy)
+              socket.on('error', destroy)
+            })
+          })
+
+        const listenFront = (port: number, attempt: number): Promise<NetServer> => {
+          const front = createFront()
+          return new Promise((resolve, reject) => {
+            front.once('error', (error: NodeJS.ErrnoException) => {
+              if (!closing && error.code === 'EADDRINUSE' && attempt < 20) {
+                void listenFront(port + 1, attempt + 1).then(resolve, reject)
+                return
+              }
+              reject(error)
+            })
+            front.listen(port, () => {
+              if (closing) {
+                front.close()
+                reject(new Error('server closed'))
+                return
+              }
+              publicPort = port
+              resolve(front)
+            })
+          })
+        }
+
+        let front: NetServer
+        try {
+          front = await listenFront(PUBLIC_PORT, 0)
+        } catch (error) {
+          tlsProxy.close()
+          if (!closing) logger.error(`Could not start dev server on port ${PUBLIC_PORT}: ${String(error)}`)
+          return
+        }
+
+        closeFront = () => {
+          for (const socket of sockets) socket.destroy()
+          front.close()
+          tlsProxy.close()
+        }
+        if (closing) {
+          closeFront()
+          return
+        }
+        if (publicPort !== PUBLIC_PORT) server.printUrls()
       }
 
-      if (httpServer.listening) start()
-      else httpServer.once('listening', start)
-      httpServer.once('close', () => proxy?.close())
+      if (httpServer.listening) void start()
+      else httpServer.once('listening', () => void start())
     },
   }
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react(), httpsDevProxy()],
+export default defineConfig(async ({ command }) => ({
+  plugins: [react(), dualProtocolDevServer()],
   server: {
+    // Vite listens on loopback only; dualProtocolDevServer fronts it on PUBLIC_PORT.
+    host: '127.0.0.1',
+    port: command === 'serve' ? await ephemeralPort() : 5173,
+    strictPort: true,
     // Forward API calls to the Go backend (see backend/main.go).
     proxy: {
       '/api': 'http://localhost:8080',
     },
-    host: true,
   },
-})
+}))
