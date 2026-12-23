@@ -47,6 +47,12 @@
   color: var(--app-warning);
 }
 
+.border-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
 .border-select {
   position: relative;
 }
@@ -222,7 +228,15 @@
 }
 
 @media (max-width: 640px) {
+  .border-controls {
+    width: 100%;
+  }
+
   .border-select,
+  .border-controls .date-picker {
+    flex: 1 1 auto;
+  }
+
   .border-select select {
     width: 100%;
   }

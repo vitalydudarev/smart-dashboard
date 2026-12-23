@@ -21,25 +21,41 @@ export function minskTime(date: Date): string {
   return minskClock.format(date)
 }
 
+const minskDate = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Minsk',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/** Today's date in Minsk as YYYY-MM-DD; the archive's days are counted in Minsk. */
+export function minskTodayIso(): string {
+  const parts = minskDate.formatToParts(new Date())
+  const part = (type: string) => parts.find((candidate) => candidate.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 /**
- * The queues for one or more crossing points in the order given, loaded when the component mounts
- * and refreshed every 10 minutes.
+ * The queues for one or more crossing points in the order given and for one day (today in Minsk
+ * when no date is given), loaded when the component mounts. Today's queues — the only ones still
+ * changing — are refreshed every 10 minutes.
  */
-export function useBorderQueues(points: readonly string[]): BorderQueuesState {
-  const key = points.join(',')
+export function useBorderQueues(points: readonly string[], date?: string): BorderQueuesState {
+  const pointsKey = points.join(',')
+  const key = `${pointsKey}|${date ?? ''}`
   const [tagged, setTagged] = useState<{ key: string; state: BorderQueuesState }>({
     key,
     state: { status: 'loading' },
   })
 
   useEffect(() => {
-    const keys = key.split(',')
+    const keys = pointsKey.split(',')
     let controller = new AbortController()
     const load = () => {
       controller.abort()
       controller = new AbortController()
       const { signal } = controller
-      Promise.all(keys.map((point) => fetchBorderQueues(point, signal)))
+      Promise.all(keys.map((point) => fetchBorderQueues(point, signal, date)))
         .then((data) => {
           if (!signal.aborted) setTagged({ key, state: { status: 'loaded', data } })
         })
@@ -56,12 +72,13 @@ export function useBorderQueues(points: readonly string[]): BorderQueuesState {
     }
 
     load()
-    const timer = window.setInterval(load, BORDER_REFRESH_MS)
+    const timer =
+      !date || date === minskTodayIso() ? window.setInterval(load, BORDER_REFRESH_MS) : undefined
     return () => {
-      window.clearInterval(timer)
+      if (timer !== undefined) window.clearInterval(timer)
       controller.abort()
     }
-  }, [key])
+  }, [pointsKey, date, key])
 
   return tagged.key === key ? tagged.state : { status: 'loading' }
 }

@@ -1,17 +1,30 @@
 import { ArrowLeft, Bus, Car, ChevronDown, Truck } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { BORDER_COUNTRIES, DEFAULT_BORDER_POINT, findBorderPoint, polishCrossing } from '../../border/points.ts'
-import { minskTime, useBorderQueues } from '../../border/useBorderQueues.ts'
+import { minskTime, minskTodayIso, useBorderQueues } from '../../border/useBorderQueues.ts'
 import { usePolandWaits } from '../../border/usePolandWaits.ts'
+import DatePicker from '../../components/DatePicker/DatePicker.tsx'
 import { formatDate, formatHours } from '../../utils/format.ts'
 import './BorderPage.scss'
 
-/** Today's queues by time of day at one border crossing point, with a selector grouped by country. */
+/** Whether value is a real calendar date as YYYY-MM-DD, today or earlier in Minsk. */
+function isSelectableDate(value: string | null, today: string): value is string {
+  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value > today) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  return parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
+}
+
+/** Queues by time of day at one border crossing point for one day, with selectors grouped by country and by date. */
 function BorderPage() {
   const [params, setParams] = useSearchParams()
   const point = findBorderPoint(params.get('point')) ?? DEFAULT_BORDER_POINT
+  const today = minskTodayIso()
+  const dateParam = params.get('date')
+  const date = isSelectableDate(dateParam, today) ? dateParam : today
+  const isToday = date === today
 
-  const state = useBorderQueues([point.key])
+  const state = useBorderQueues([point.key], date)
   const queues = state.status === 'loaded' ? state.data[0] : undefined
   const records = queues?.records ?? []
 
@@ -31,6 +44,17 @@ function BorderPage() {
       { replace: true },
     )
 
+  const selectDate = (next: string) =>
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current)
+        if (!next || next === today) updated.delete('date')
+        else updated.set('date', next)
+        return updated
+      },
+      { replace: true },
+    )
+
   return (
     <div className="border-page">
       <Link className="border-back" to="/">
@@ -43,36 +67,40 @@ function BorderPage() {
           <h1>Border queues</h1>
           {queues && (
             <p className="border-meta">
-              Today, {formatDate(queues.date)} · Times in Minsk · Updated{' '}
+              {isToday ? 'Today, ' : ''}
+              {formatDate(queues.date)} · Times in Minsk · Updated{' '}
               <time dateTime={queues.updatedAt}>{minskTime(new Date(queues.updatedAt))}</time> ·{' '}
               {queues.source.name}
             </p>
           )}
         </div>
-        <label className="border-select">
-          <span className="app-visually-hidden">Border crossing point</span>
-          <select value={point.key} onChange={(event) => selectPoint(event.target.value)}>
-            {BORDER_COUNTRIES.map((country) =>
-              country.points.length === 0 ? (
-                <optgroup key={country.name} label={country.name} disabled>
-                  <option value="">No crossing points</option>
-                </optgroup>
-              ) : (
-                <optgroup key={country.name} label={country.name}>
-                  {country.points.map((option) => (
-                    <option key={option.key} value={option.key}>
-                      {option.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ),
-            )}
-          </select>
-          <ChevronDown className="border-select-arrow" size={16} aria-hidden="true" />
-        </label>
+        <div className="border-controls">
+          <label className="border-select">
+            <span className="app-visually-hidden">Border crossing point</span>
+            <select value={point.key} onChange={(event) => selectPoint(event.target.value)}>
+              {BORDER_COUNTRIES.map((country) =>
+                country.points.length === 0 ? (
+                  <optgroup key={country.name} label={country.name} disabled>
+                    <option value="">No crossing points</option>
+                  </optgroup>
+                ) : (
+                  <optgroup key={country.name} label={country.name}>
+                    {country.points.map((option) => (
+                      <option key={option.key} value={option.key}>
+                        {option.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ),
+              )}
+            </select>
+            <ChevronDown className="border-select-arrow" size={16} aria-hidden="true" />
+          </label>
+          <DatePicker label="Date" value={date} max={today} today={today} onChange={selectDate} />
+        </div>
       </header>
 
-      {crossing && (
+      {isToday && crossing && (
         <section
           className="border-poland"
           aria-labelledby="border-poland-title"
@@ -138,12 +166,13 @@ function BorderPage() {
           Border queues are currently unavailable
         </p>
       ) : records.length === 0 ? (
-        <p className="border-message">No queue data for {point.name} today</p>
+        <p className="border-message">No queue data for {point.name} on {formatDate(date)}</p>
       ) : (
         <div className="border-table-wrap">
           <table className="border-table">
             <caption className="app-visually-hidden">
-              Trucks, passenger cars and buses waiting to leave Belarus at {point.name} today, in Minsk time
+              Trucks, passenger cars and buses waiting to leave Belarus at {point.name} on {formatDate(date)}, in
+              Minsk time
             </caption>
             <thead>
               <tr>
