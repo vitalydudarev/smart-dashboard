@@ -1,7 +1,12 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState } from 'react'
-import { type WeatherMap as WeatherMapData, type WeatherMapStation, fetchWeatherMap } from '../../api/weather.ts'
+import {
+  type Coordinates,
+  type WeatherMap as WeatherMapData,
+  type WeatherMapStation,
+  fetchWeatherMap,
+} from '../../api/weather.ts'
 import { type ResolvedTheme, useResolvedTheme } from '../../theme/useThemePreference.ts'
 import { formatDateTime, formatHumidity, formatSignedTemperature } from '../../utils/format.ts'
 import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
@@ -35,6 +40,18 @@ function basemap(theme: ResolvedTheme): L.LayerGroup {
 
 /** Space between the outermost stations and the map's edges: about half a temperature badge. */
 const MAP_PADDING = 144
+
+/** Matches the SCSS breakpoint below which the page is a single column. */
+const NARROW_QUERY = '(max-width: 860px)'
+
+/** The default Minsk-area view when the viewer's location is unavailable. */
+const FALLBACK_CENTER: Coordinates = { lat: 53.9, lng: 27.56 }
+
+/**
+ * Padding on narrow screens: just room for half a temperature badge, so the outermost stations
+ * are visible at the edges instead of the desktop padding squeezing the country into a corner.
+ */
+const NARROW_PADDING = 24
 
 type MapState =
   | { status: 'loading' }
@@ -169,12 +186,13 @@ function followWheelZoom(map: L.Map, element: HTMLElement): () => void {
  * a temperature badge beyond the coordinate. */
 function fitToStations(map: L.Map, stations: WeatherMapStation[]) {
   if (stations.length > 0) {
+    const padding = window.matchMedia(NARROW_QUERY).matches ? NARROW_PADDING : MAP_PADDING
     map.fitBounds(L.latLngBounds(stations.map((station) => [station.lat, station.lng])), {
-      padding: [MAP_PADDING, MAP_PADDING],
+      padding: [padding, padding],
       animate: false,
     })
   } else {
-    map.setView([53.9, 27.56], 6, { animate: false })
+    map.setView([FALLBACK_CENTER.lat, FALLBACK_CENTER.lng], 6, { animate: false })
   }
 }
 
@@ -194,7 +212,6 @@ function WeatherMap() {
   useEffect(() => {
     themeRef.current = theme
   }, [theme])
-
   useEffect(() => {
     let controller: AbortController | undefined
     const load = () => {

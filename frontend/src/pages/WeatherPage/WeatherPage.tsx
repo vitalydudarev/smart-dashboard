@@ -1,5 +1,5 @@
 import { ArrowLeft, ChartLine, Droplets, List, Moon, Search, Star, Sun, Sunrise, Sunset, X } from 'lucide-react'
-import { type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import {
@@ -178,8 +178,8 @@ function useStationWeather(
 /**
  * One station; its weather loads when the row scrolls into view, so a long list stays cheap, and
  * refreshes every 10 minutes while the row stays near the screen. Clicking the row shows its
- * forecast: beside the list, or on narrow screens in `forecast` under the row, which then expands
- * and collapses. The star beside it makes the station the one the dashboard shows.
+ * forecast: beside the list on wide screens, above it on narrow ones, where clicking the selected
+ * row again collapses it. The star beside it makes the station the one the dashboard shows.
  */
 function StationRow({
   station,
@@ -191,7 +191,6 @@ function StationRow({
   expandable,
   onSelect,
   cache,
-  forecast,
 }: {
   station: WeatherLocation
   /** 1-based position in the list, for assistive technology when only a window of rows is mounted. */
@@ -204,7 +203,6 @@ function StationRow({
   onSelect: (id: number) => void
   /** Observations already loaded on this page, so scrolling a row away and back does not blank it. */
   cache: Map<number, Weather>
-  forecast?: ReactNode
 }) {
   const [defaultId, setDefaultId] = useDefaultStation()
   const isDefault = defaultId === station.id
@@ -263,7 +261,6 @@ function StationRow({
           <Star size={18} aria-hidden="true" fill={isDefault ? 'currentColor' : 'none'} />
         </button>
       </div>
-      {forecast}
     </li>
   )
 }
@@ -374,7 +371,7 @@ function ForecastPanel({
   station,
   coords,
   cache,
-  inline = false,
+  unconstrained = false,
   view,
   onViewChange,
   range,
@@ -385,7 +382,8 @@ function ForecastPanel({
   station: WeatherLocation
   coords: Coordinates | null
   cache: Map<number, Weather>
-  inline?: boolean
+  /** On narrow screens the panel is in the page flow, so its lists take their natural height instead of scrolling within the "6 days" height. */
+  unconstrained?: boolean
   view: ForecastView
   onViewChange: (view: ForecastView) => void
   range: ForecastRange
@@ -465,7 +463,7 @@ function ForecastPanel({
   // is shown. The ranges with every record listed use that height and scroll inside it instead of
   // growing the panel.
   useLayoutEffect(() => {
-    if (range !== 'days' || !forecast || loading) return
+    if (unconstrained || range !== 'days' || !forecast || loading) return
     const panes = panesRef.current
     if (!panes) return
     const report = () => {
@@ -476,11 +474,11 @@ function ForecastPanel({
     const observer = new ResizeObserver(report)
     observer.observe(panes)
     return () => observer.disconnect()
-  }, [range, forecast, loading, onDaysHeightChange])
+  }, [unconstrained, range, forecast, loading, onDaysHeightChange])
 
   // Also hold the height while switching back to "6 days", until the last full list is replaced.
   const loadedRange = state.status === 'loaded' ? (state.key.slice(state.key.lastIndexOf(':') + 1) as ForecastRange) : null
-  const constrained = range !== 'days' || (loadedRange !== null && loadedRange !== 'days')
+  const constrained = !unconstrained && (range !== 'days' || (loadedRange !== null && loadedRange !== 'days'))
   const fixedHeight = constrained ? daysHeight : null
   const panesClass = [
     'weather-forecast-panes',
@@ -492,7 +490,7 @@ function ForecastPanel({
 
   return (
     <aside
-      className={inline ? 'weather-forecast weather-forecast--inline' : 'weather-forecast'}
+      className="weather-forecast"
       aria-label={`Forecast for ${station.name}`}
       aria-busy={loading}
     >
@@ -961,7 +959,7 @@ const STATION_ROW_ESTIMATE = 52
 const STATION_OVERSCAN = 6
 
 interface StationListMetrics {
-  /** Measured row heights by station id; on narrow screens the selected row also contains the forecast. */
+  /** Measured row heights by station id. */
   heights: ReadonlyMap<number, number>
   /** Height of an ordinary row, used for rows that have not been measured yet. */
   estimate: number
@@ -981,8 +979,6 @@ function StationList({
   expanded,
   expandable,
   onSelect,
-  inlineForecast,
-  inlineForecastId,
   cache,
 }: {
   stations: WeatherLocation[]
@@ -992,8 +988,6 @@ function StationList({
   expanded: boolean
   expandable: boolean
   onSelect: (id: number) => void
-  inlineForecast?: ReactNode
-  inlineForecastId: number | null
   /** Observations shared with the selected station's detail header. */
   cache: Map<number, Weather>
 }) {
@@ -1078,7 +1072,7 @@ function StationList({
     })
     for (const row of list.querySelectorAll<HTMLElement>('[data-station-id]')) observer.observe(row)
     return () => observer.disconnect()
-  }, [stations, expanded, inlineForecastId])
+  }, [stations, expanded])
 
   const offsets = new Float64Array(stations.length + 1)
   for (let index = 0; index < stations.length; index++) {
@@ -1112,7 +1106,6 @@ function StationList({
           expandable={expandable}
           onSelect={onSelect}
           cache={cache}
-          forecast={station.id === inlineForecastId ? inlineForecast : undefined}
         />
       ))}
       {bottomSpace > 0 && (
@@ -1136,7 +1129,7 @@ function WeatherPage() {
   const [forecastDaysHeight, setForecastDaysHeight] = useState<number | null>(null)
   // Observations shared by the station rows and the selected station's detail header.
   const [weatherCache] = useState(() => new Map<number, Weather>())
-  // On narrow screens the forecast opens under the selected row, which can be closed again.
+  // On narrow screens the forecast sits above the list and can be collapsed again from its row.
   const narrow = useMediaQuery(NARROW_QUERY)
   const [collapsed, setCollapsed] = useState(false)
   // "?view=map" shows the weather map tab, so it can be linked to and survives a reload.
@@ -1223,14 +1216,24 @@ function WeatherPage() {
   const selected = stations.find((station) => station.id === selectedId) ?? stations[0]
   const expanded = !narrow || !collapsed
 
+  // On narrow screens the forecast sits above the list, so picking a station below may leave it off-screen.
+  const forecastScrollPending = useRef(false)
+
   const select = (id: number) => {
     if (narrow && id === selected.id) {
       setCollapsed((current) => !current)
     } else {
+      forecastScrollPending.current = true
       setSelectedId(id)
       setCollapsed(false)
     }
   }
+
+  useEffect(() => {
+    if (!forecastScrollPending.current || !narrow || !expanded) return
+    forecastScrollPending.current = false
+    document.querySelector('.weather-explorer .weather-forecast')?.scrollIntoView({ block: 'start' })
+  }, [selected, narrow, expanded])
 
   const coords = state.status === 'loaded' ? state.coords : null
   const stationSearch = (
@@ -1246,23 +1249,6 @@ function WeatherPage() {
       />
     </label>
   )
-
-  const inlineForecast =
-    narrow && expanded && selected ? (
-      <ForecastPanel
-        key={selected.id}
-        station={selected}
-        coords={coords}
-        cache={weatherCache}
-        inline
-        view={forecastView}
-        onViewChange={setForecastView}
-        range={forecastRange}
-        onRangeChange={setForecastRange}
-        daysHeight={forecastDaysHeight}
-        onDaysHeightChange={setForecastDaysHeight}
-      />
-    ) : null
 
   return (
     <div className={view === 'map' ? 'weather-page weather-page--map' : 'weather-page'}>
@@ -1327,12 +1313,14 @@ function WeatherPage() {
         <>
           <div className="weather-content">
             <section className="weather-explorer" aria-label="Weather stations and forecast">
-              {/* Kept mounted while the next station's forecast loads, so the panel does not collapse. */}
-              {!narrow && (
+              {/* Kept mounted while the next station's forecast loads, so the panel does not collapse.
+                  On narrow screens it stacks above the list in the page flow and takes its natural height. */}
+              {selected && (!narrow || expanded) && (
                 <ForecastPanel
                   station={selected}
                   coords={coords}
                   cache={weatherCache}
+                  unconstrained={narrow}
                   view={forecastView}
                   onViewChange={setForecastView}
                   range={forecastRange}
@@ -1363,8 +1351,6 @@ function WeatherPage() {
                   expanded={expanded}
                   expandable={narrow}
                   onSelect={select}
-                  inlineForecast={inlineForecast}
-                  inlineForecastId={narrow && expanded && selected ? selected.id : null}
                 />
               </div>
             </section>

@@ -36,6 +36,15 @@
     }
   }
 
+  @media (max-width: 860px) {
+    // Bigger tap targets for the zoom buttons than Leaflet's touch defaults.
+    .leaflet-touch .leaflet-control-zoom a {
+      width: 38px;
+      height: 38px;
+      line-height: 38px;
+    }
+  }
+
   .leaflet-popup-content-wrapper {
     border: 1px solid var(--app-border);
     background: var(--app-surface);

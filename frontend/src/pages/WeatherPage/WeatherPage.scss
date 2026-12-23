@@ -1,6 +1,7 @@
-// The page grows with its content: the list and forecast side by side on equal columns, with the
-// map thumbnails under them. Only on narrow screens does it fill the window, so the station list
-// scrolls inside it instead of the page growing with every station.
+// The page grows with its content: the list and forecast side by side on wide screens, stacked
+// with the forecast above the list on narrow ones, and the map thumbnails under them. Only the
+// map view fills the window; the station list keeps a scrolling height of its own so the page
+// does not grow with every station.
 .weather-page {
   display: flex;
   flex-direction: column;
@@ -1098,21 +1099,20 @@
 }
 
 @media (max-width: 860px) {
-  // Here the page fills the window again, so the list scrolls inside it.
+  // Here the page scrolls with its content, so the forecast can take its natural height;
+  // only the map view still fills the window.
   .weather-page {
+    height: auto;
+    min-height: 0;
+  }
+
+  .weather-page--map {
     height: calc(100dvh - var(--app-header-height) - 1px - 2 * var(--app-space-5));
     min-height: 420px;
   }
 
-  // The unified station explorer takes the available height, with the sun strip and map thumbnails below it.
   .weather-content {
-    flex: 1;
-    grid-template-areas:
-      'explorer'
-      'sun'
-      'images';
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto;
   }
 
   .weather-sun {
@@ -1128,15 +1128,35 @@
     padding-left: var(--app-space-3);
   }
 
+  // The forecast stacks above the list in the page flow and takes as much height as it needs.
   .weather-explorer {
-    grid-template-areas: 'stations';
+    grid-template-areas:
+      'forecast'
+      'stations';
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
     min-height: 0;
   }
 
+  .weather-explorer > .weather-forecast {
+    min-height: 0;
+    scroll-margin-top: calc(var(--app-header-height) + var(--app-space-3));
+
+    .weather-station-hero-temperature {
+      font-size: 2.375rem;
+    }
+  }
+
   .weather-stations-pane {
+    border-top: 1px solid var(--app-border);
     border-left: 0;
     background: var(--app-surface);
+  }
+
+  // The list keeps a definite height of its own, so it still scrolls and virtualizes inside the page flow.
+  .weather-stations {
+    flex: none;
+    height: clamp(200px, 40dvh, 320px);
   }
 
   .weather-stations-head {
@@ -1147,8 +1167,7 @@
     display: none;
   }
 
-  // The forecast opens under the selected row instead, so only the images are left here: one row
-  // of thumbnails above the list, each opening full size when tapped.
+  // One row of thumbnails, each opening full size when tapped.
   .weather-images {
     grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
     gap: var(--app-space-3);
@@ -1163,58 +1182,6 @@
     aspect-ratio: 1;
   }
 
-  // Attached to the row above it, sharing its accent bar.
-  .weather-forecast.weather-forecast--inline {
-    gap: 0;
-    padding: 0 var(--app-space-5) var(--app-space-2);
-    border: 0;
-    border-radius: 0;
-    background: var(--app-accent-soft);
-    box-shadow: inset 3px 0 0 var(--app-accent);
-
-    .weather-station-hero {
-      padding: 12px 0 10px;
-      border-bottom-color: color-mix(in srgb, var(--app-accent) 20%, transparent);
-    }
-
-    // The selected row directly above already names the place.
-    .weather-station-hero-place {
-      display: none;
-    }
-
-    .weather-station-hero-meta-distance {
-      display: inline;
-    }
-
-    .weather-station-hero-temperature {
-      font-size: 2.375rem;
-    }
-
-    .weather-station-hero-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      background: color-mix(in srgb, var(--app-surface) 62%, transparent);
-    }
-
-    .weather-forecast-header {
-      justify-content: space-between;
-      padding: var(--app-space-2) 0;
-    }
-
-    .weather-forecast-tabs {
-      margin-top: 0;
-    }
-
-    .weather-forecast-message {
-      padding: var(--app-space-2) 0;
-    }
-
-    .weather-forecast-table tbody td,
-    .weather-forecast-table thead th {
-      border-color: var(--app-border-strong);
-    }
-  }
 }
 
 @media (max-width: 600px) {
@@ -1235,14 +1202,8 @@
     padding: var(--app-space-3) var(--app-space-4);
   }
 
-  // Lines up with the row's text above it.
-  .weather-forecast.weather-forecast--inline {
-    padding-right: var(--app-space-4);
-    padding-left: var(--app-space-4);
-
-    .weather-station-hero-temperature {
-      font-size: 2.125rem;
-    }
+  .weather-explorer > .weather-forecast .weather-station-hero-temperature {
+    font-size: 2.125rem;
   }
 }
 
