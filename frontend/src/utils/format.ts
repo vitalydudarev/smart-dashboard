@@ -79,3 +79,12 @@ const nearDistance = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 }
 
 /** Whole kilometres, with one decimal under 10 km so nearby stations still read differently. */
 export const formatDistance = (km: number) => `${(km < 10 ? nearDistance : distance).format(km)} km`
+
+/** A length of time in seconds, e.g. "7 h 50 min" or "42 min". */
+export function formatDuration(seconds: number): string {
+  const totalMinutes = Math.max(0, Math.round(seconds / 60))
+  const hours = Math.floor(totalMinutes / 60)
+  const minutes = totalMinutes % 60
+  if (hours === 0) return `${minutes} min`
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`
+}

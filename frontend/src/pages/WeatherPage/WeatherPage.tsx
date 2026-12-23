@@ -1,4 +1,4 @@
-import { ArrowLeft, ChartLine, Droplets, List, Moon, Search, Star, Sun, X } from 'lucide-react'
+import { ArrowLeft, ChartLine, Droplets, List, Moon, Search, Star, Sun, Sunrise, Sunset, X } from 'lucide-react'
 import { type ReactNode, Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
@@ -6,6 +6,7 @@ import {
   type Coordinates,
   type ForecastRecord,
   type StationForecast,
+  type SunTimes,
   type Weather,
   type WeatherImage,
   type WeatherLocation,
@@ -20,17 +21,20 @@ import {
   fetchStationForecast,
   fetchStationTwoDayForecast,
   fetchStationWeather,
+  fetchSunTimes,
   fetchWeatherStations,
 } from '../../api/weather.ts'
 import {
   formatDateTime,
   formatDistance,
+  formatDuration,
   formatHumidity,
   formatInstantTime,
   formatPrecipitation,
   formatPrecipitationPair,
   formatTemperature,
   formatWeekdayDate,
+  todayIso,
 } from '../../utils/format.ts'
 import { currentPosition } from '../../utils/geolocation.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
@@ -73,6 +77,11 @@ type ImageState =
   | { status: 'missing' }
   | { status: 'error' }
   | { status: 'loaded'; image: WeatherImage }
+
+type SunTimesState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'loaded'; sun: SunTimes }
 
 /** Matches the SCSS breakpoint below which the page is a single column. */
 const NARROW_QUERY = '(max-width: 860px)'
@@ -857,6 +866,95 @@ function WeatherImagePanel({
   )
 }
 
+/**
+ * Today's sunrise and sunset at the viewer's location, calculated by the backend from their
+ * coordinates and local date. Refreshed every 10 minutes so it follows the date past midnight.
+ */
+function SunTimesPanel({ coords, located }: { coords: Coordinates | null; located: boolean }) {
+  const [state, setState] = useState<SunTimesState>({ status: 'loading' })
+
+  useEffect(() => {
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchSunTimes(coords, todayIso(), current.signal)
+        .then((sun) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', sun })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          console.error(error)
+          setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
+  }, [coords])
+
+  const sun = state.status === 'loaded' ? state.sun : null
+  const polarMessage =
+    sun?.status === 'polar-day'
+      ? 'The sun does not set today'
+      : sun?.status === 'polar-night'
+        ? 'The sun does not rise today'
+        : null
+
+  return (
+    <section className="weather-sun" aria-label="Sunrise and sunset" aria-busy={state.status === 'loading'}>
+      <header className="weather-sun-heading">
+        <h2>Sunrise &amp; Sunset</h2>
+        <span>{located ? 'Today at your location' : 'Today in Minsk (default location)'}</span>
+      </header>
+      {state.status === 'loading' ? (
+        <p className="weather-sun-message">Loading sun times…</p>
+      ) : state.status === 'error' ? (
+        <p className="weather-sun-message weather-station-warning" role="alert">
+          Sun times are unavailable
+        </p>
+      ) : polarMessage ? (
+        <p className="weather-sun-message">{polarMessage}</p>
+      ) : (
+        sun && (
+          <div className="weather-sun-times">
+            <div className="weather-sun-time">
+              <span className="weather-sun-icon weather-sun-icon--sunrise">
+                <Sunrise size={20} aria-hidden="true" />
+              </span>
+              <span className="weather-sun-label">Sunrise</span>
+              {sun.sunrise && (
+                <time className="weather-sun-value" dateTime={sun.sunrise}>
+                  {formatInstantTime(sun.sunrise)}
+                </time>
+              )}
+            </div>
+            <div className="weather-sun-time">
+              <span className="weather-sun-icon weather-sun-icon--sunset">
+                <Sunset size={20} aria-hidden="true" />
+              </span>
+              <span className="weather-sun-label">Sunset</span>
+              {sun.sunset && (
+                <time className="weather-sun-value" dateTime={sun.sunset}>
+                  {formatInstantTime(sun.sunset)}
+                </time>
+              )}
+            </div>
+            {sun.daylightSeconds != null && (
+              <span className="weather-sun-daylight">Daylight {formatDuration(sun.daylightSeconds)}</span>
+            )}
+          </div>
+        )
+      )}
+    </section>
+  )
+}
+
 /** Starting estimate of a station row's height until one has been measured, in CSS pixels. */
 const STATION_ROW_ESTIMATE = 52
 /** Extra rows kept mounted above and below the visible window to avoid blank flashes while scrolling. */
@@ -1270,6 +1368,7 @@ function WeatherPage() {
                 />
               </div>
             </section>
+            <SunTimesPanel coords={coords} located={state.located} />
             <div className="weather-images">
               <div className="weather-images-heading">
                 <h2>Weather maps</h2>

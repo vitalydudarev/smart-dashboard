@@ -1,9 +1,22 @@
-import { ChevronDown, ChevronRight, CloudSun, Droplets, MapPin, Moon, Sun } from 'lucide-react'
+import { ChevronDown, ChevronRight, CloudSun, Droplets, MapPin, Moon, Sun, Sunrise, Sunset } from 'lucide-react'
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
-import { type StationForecast, fetchStationForecast } from '../../api/weather.ts'
-import { formatDateTime, formatHumidity, formatTemperature, formatWeekdayDate } from '../../utils/format.ts'
+import {
+  type Coordinates,
+  type StationForecast,
+  type SunTimes,
+  fetchStationForecast,
+  fetchSunTimes,
+} from '../../api/weather.ts'
+import {
+  formatDateTime,
+  formatHumidity,
+  formatInstantTime,
+  formatTemperature,
+  formatWeekdayDate,
+  todayIso,
+} from '../../utils/format.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
 import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
@@ -16,7 +29,78 @@ type ForecastState =
   | { status: 'error' }
   | { status: 'loaded'; forecast: StationForecast }
 
+type SunTimesState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'loaded'; sun: SunTimes }
+
 const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
+
+/** Today's sunrise and sunset at the shown station, refreshed every 10 minutes. */
+function WidgetSunTimes({ coords }: { coords: Coordinates | null }) {
+  const [state, setState] = useState<SunTimesState>({ status: 'loading' })
+  const lat = coords?.lat
+  const lng = coords?.lng
+
+  useEffect(() => {
+    if (lat == null || lng == null) return
+    let controller: AbortController | undefined
+    const load = () => {
+      controller?.abort()
+      const current = new AbortController()
+      controller = current
+      fetchSunTimes({ lat, lng }, todayIso(), current.signal)
+        .then((sun) => {
+          if (!current.signal.aborted) setState({ status: 'loaded', sun })
+        })
+        .catch((error: unknown) => {
+          if (current.signal.aborted) return
+          console.error(error)
+          setState((previous) => (previous.status === 'loaded' ? previous : { status: 'error' }))
+        })
+    }
+
+    load()
+    const timer = window.setInterval(load, WEATHER_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      controller?.abort()
+    }
+  }, [lat, lng])
+
+  const sun = state.status === 'loaded' ? state.sun : null
+  const polarMessage =
+    sun?.status === 'polar-day'
+      ? 'The sun does not set today'
+      : sun?.status === 'polar-night'
+        ? 'The sun does not rise today'
+        : null
+
+  return (
+    <span className="weather-widget-sun" aria-busy={state.status === 'loading'}>
+      {polarMessage ? (
+        <span className="weather-widget-sun-polar">{polarMessage}</span>
+      ) : (
+        <>
+          <span className="weather-widget-sun-time">
+            <Sunrise className="weather-widget-sun-icon" size={14} aria-hidden="true" />
+            <span className="weather-widget-sun-label">Sunrise</span>
+            <time className="weather-widget-sun-value" dateTime={sun?.sunrise ?? undefined}>
+              {sun?.sunrise ? formatInstantTime(sun.sunrise) : '—'}
+            </time>
+          </span>
+          <span className="weather-widget-sun-time">
+            <Sunset className="weather-widget-sun-icon weather-widget-sun-icon--sunset" size={14} aria-hidden="true" />
+            <span className="weather-widget-sun-label">Sunset</span>
+            <time className="weather-widget-sun-value" dateTime={sun?.sunset ?? undefined}>
+              {sun?.sunset ? formatInstantTime(sun.sunset) : '—'}
+            </time>
+          </span>
+        </>
+      )}
+    </span>
+  )
+}
 
 /** The station's forecast by day, fetched afresh each time it opens and refreshed every 10 minutes. */
 function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
@@ -111,9 +195,10 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
 }
 
 /**
- * Current temperature and humidity at the station starred on the weather page, or else the Belhydromet station
- * nearest the viewer (also the fallback while the starred one has no observation), refreshed every 10 minutes;
- * opens the page with the weather at other stations. The button along the bottom drops down the station's forecast.
+ * Current temperature, conditions and today's sunrise and sunset at the station starred on the weather page,
+ * or else the Belhydromet station nearest the viewer (also the fallback while the starred one has no observation),
+ * refreshed every 10 minutes; opens the page with the weather at other stations. The button along the bottom
+ * drops down the station's forecast.
  */
 function WeatherWidget() {
   const state = useShownWeather()
@@ -159,12 +244,25 @@ function WeatherWidget() {
             {weather ? `${weather.location.name}, ${weather.location.country}` : '—'}
           </span>
         </span>
-        <span className="weather-widget-temperature">{weather ? formatTemperature(weather.temperature) : '—'}</span>
-        <span className="weather-widget-humidity">
-          <Droplets className="weather-widget-icon" size={16} aria-hidden="true" />
-          <span className="app-visually-hidden">Humidity </span>
-          {weather?.humidity != null ? formatHumidity(weather.humidity) : '—'}
+        <span className="weather-widget-reading">
+          <span className="weather-widget-temperature">{weather ? formatTemperature(weather.temperature) : '—'}</span>
+          <span className="weather-widget-details">
+            {weather?.condition && (
+              <span className="weather-widget-condition" title={weather.condition}>
+                <WeatherConditionIcon condition={weather.condition} size={16} />
+                <span className="weather-widget-condition-name">{weather.condition}</span>
+              </span>
+            )}
+            <span className="weather-widget-humidity">
+              <Droplets className="weather-widget-icon" size={16} aria-hidden="true" />
+              <span className="app-visually-hidden">Humidity </span>
+              {weather?.humidity != null ? formatHumidity(weather.humidity) : '—'}
+            </span>
+          </span>
         </span>
+        <WidgetSunTimes coords={weather ? weather.location : null} />
+      </Link>
+      <div className="weather-widget-footer">
         {weather ? (
           <time className="weather-widget-date" dateTime={weather.measuredAt}>
             Measured {formatDateTime(weather.measuredAt)}
@@ -176,7 +274,7 @@ function WeatherWidget() {
             Weather is currently unavailable
           </span>
         )}
-      </Link>
+      </div>
       {/* Always there, so the card keeps its height while the weather loads. */}
       <button
         type="button"

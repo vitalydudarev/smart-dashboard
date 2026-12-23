@@ -80,7 +80,7 @@
 }
 
 .weather-widget-humidity {
-  font-size: var(--app-text-md);
+  font-size: var(--app-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -89,17 +89,105 @@
   color: var(--app-fg-subtle);
 }
 
+.weather-widget-reading {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  min-width: 0;
+}
+
 .weather-widget-temperature {
+  flex: none;
   font-size: var(--app-text-2xl);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   line-height: 1.2;
+  white-space: nowrap;
+}
+
+// The condition sits above the humidity beside the temperature, like the weather page hero.
+.weather-widget-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.weather-widget-condition {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  min-width: 0;
+  color: var(--app-fg);
+  font-size: var(--app-text-sm);
+  font-weight: 500;
+}
+
+.weather-widget-condition-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.weather-widget-sun {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px var(--app-space-3);
+  min-width: 0;
+  margin-top: var(--app-space-2);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-xs);
+}
+
+.weather-widget-sun-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.weather-widget-sun-icon {
+  flex: none;
+  color: var(--app-weather-sun);
+
+  &--sunset {
+    color: var(--app-weather-day);
+  }
+}
+
+.weather-widget-sun-label {
+  color: var(--app-fg-muted);
+}
+
+.weather-widget-sun-value {
+  color: var(--app-fg);
+  font-size: var(--app-text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.weather-widget-sun-polar {
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+}
+
+.weather-widget-footer {
+  display: flex;
+  justify-content: center;
+  padding: 0 var(--app-space-6) var(--app-space-2);
+  color: var(--app-fg-muted);
+  font-size: var(--app-text-sm);
+  text-align: center;
 }
 
 .weather-widget-date {
-  color: var(--app-fg-muted);
-  font-size: var(--app-text-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .weather-widget-warning {

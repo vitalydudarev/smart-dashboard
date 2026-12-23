@@ -52,6 +52,9 @@ provider is kept for tests.
   `GET /api/weather/precipitation/region` – the URLs of the `SNOW_UKR`, `RB_PRC_SYN` and `RB_PRC` maps
   from pogoda.by's `maps/static-fact` list
   (all `404` when the list has no such image)
+- `GET /api/weather/sun?lat=53.9&lng=27.56&date=2026-12-23` – sunrise, sunset, length of daylight
+  and whether it is a polar day or night at the coordinates (`lat`/`lng` default to Minsk, `date` to
+  today), calculated locally from the NOAA solar equations
 - `GET /api/football/matches` – today's and tomorrow's (UTC) Champions League, Premier League,
   La Liga, Serie A, Bundesliga, Russian Premier League and Belarusian Premier League matches from
   [API-Football](https://www.api-football.com/documentation-v3) (`503` without a key)
@@ -75,7 +78,8 @@ headline USD/BYN and EUR/USD pairs, each opening its own rates page.
 Weather comes from Belhydromet's station list (cached for a day) and the latest observation of the
 nearest station. When a station fails or reports no temperature, the next nearest is tried, up to five;
 if none answers the API returns `502` and the widget shows `—` with a warning. The widget asks the
-browser for the viewer's location (falling back to Minsk) and refreshes every 10 minutes. Clicking it
+browser for the viewer's location (falling back to Minsk) and refreshes every 10 minutes; under the
+temperature it shows today's sunrise and sunset for the station it shows. Clicking it
 opens `/weather`, which lists every station nearest first, with a search box; each row loads its
 weather when it scrolls into view. The weather page and widget refresh their data every 10 minutes.
 Observations are cached for 5 minutes. The forecast for the selected
@@ -83,9 +87,10 @@ row (the first one until another is clicked) sits beside the list, which then ta
 the forecast panel switches between the default "6 days" 12-hourly forecast, a "2 days" hourly
 forecast, and "6 days detailed" in 6-hour steps, with every record listed under its day and plotted
 in the chart; forecasts are never cached.
-Under both is a grid of the latest maps — radar, satellite, current weather,
-snow cover and precipitation — each opening full size when clicked. Their image lists are never cached
-either.
+Under both is a sunrise and sunset panel for the viewer's current location today (Minsk when the
+location is unavailable), calculated from their coordinates and refreshed every 10 minutes. Below
+that is a grid of the latest maps — radar, satellite, current weather, snow cover and precipitation
+— each opening full size when clicked. Their image lists are never cached either.
 
 Football comes from API-Football's free plan, which allows 100 requests a day and only answers for
 dates from yesterday to tomorrow. Each refresh asks for every fixture on today and tomorrow (two

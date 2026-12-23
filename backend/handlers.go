@@ -44,6 +44,7 @@ func (s *server) routes() http.Handler {
 	mux.HandleFunc("GET /api/weather/stations/{id}/forecast/detailed", s.handleStationDetailedForecast)
 	mux.HandleFunc("GET /api/weather/stations/{id}/forecast/2-days", s.handleStationTwoDayForecast)
 	mux.HandleFunc("GET /api/weather/map", s.handleWeatherMap)
+	mux.HandleFunc("GET /api/weather/sun", s.handleSunTimes)
 	mux.HandleFunc("GET /api/weather/radar", s.handleWeatherImage((*weatherService).radarImage))
 	mux.HandleFunc("GET /api/weather/satellite", s.handleWeatherImage((*weatherService).satelliteImage))
 	mux.HandleFunc("GET /api/weather/snow-cover", s.handleWeatherImage(staticMap("SNOW_UKR")))
@@ -91,6 +92,8 @@ type weatherLocation struct {
 	ID         int     `json:"id"`
 	Name       string  `json:"name"`
 	Country    string  `json:"country"`
+	Lat        float64 `json:"lat"`
+	Lng        float64 `json:"lng"`
 	DistanceKm float64 `json:"distanceKm"`
 }
 
@@ -144,6 +147,19 @@ type weatherImageResponse struct {
 	// When the image was taken, from its file name; null when the name has no time.
 	TakenAt *time.Time `json:"takenAt"`
 	Source  Source     `json:"source"`
+}
+
+type sunTimesResponse struct {
+	// The calendar date the times are for, as YYYY-MM-DD.
+	Date string `json:"date"`
+	// Sunrise and sunset in RFC 3339; null on a polar day or night.
+	Sunrise *time.Time `json:"sunrise"`
+	Sunset  *time.Time `json:"sunset"`
+	// "normal", "polar-day" or "polar-night".
+	Status string `json:"status"`
+	// Length of daylight in seconds; null on a polar day or night.
+	DaylightSeconds *int   `json:"daylightSeconds"`
+	Source          Source `json:"source"`
 }
 
 // Used when the client does not send its location.
@@ -292,6 +308,40 @@ func (s *server) handleWeatherMap(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, weatherMapResponse{Country: mapCountry, Stations: stations, Source: s.weather.source()})
+}
+
+// GET /api/weather/sun?lat=53.9&lng=27.56&date=2026-12-23 (Minsk and today when left out): sunrise
+// and sunset at the coordinates on the date, calculated from the NOAA solar equations.
+func (s *server) handleSunTimes(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	lat, lng, err := parseCoordinates(query)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	day := time.Now().UTC()
+	if raw := query.Get("date"); raw != "" {
+		parsed, err := time.Parse(dateLayout, raw)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "date must be a date as YYYY-MM-DD")
+			return
+		}
+		day = parsed
+	}
+
+	times := calculateSunTimes(lat, lng, day)
+	body := sunTimesResponse{
+		Date:   times.Date.Format(dateLayout),
+		Status: string(times.Status),
+		Source: sunSource,
+	}
+	if times.Status == sunNormal {
+		body.Sunrise = &times.Sunrise
+		body.Sunset = &times.Sunset
+		seconds := int(times.Sunset.Sub(times.Sunrise) / time.Second)
+		body.DaylightSeconds = &seconds
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // GET /api/weather/stations/26850?lat=53.9&lng=27.56 (distance from Minsk when lat/lng are left out)
@@ -548,20 +598,27 @@ func (s *server) handlePolandWaits(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// weatherParams reads the optional lat/lng, defaulting to Minsk. It writes the error response and
-// returns false when they are invalid or weather is not configured.
-func (s *server) weatherParams(w http.ResponseWriter, r *http.Request) (lat, lng float64, ok bool) {
-	query := r.URL.Query()
-
+// parseCoordinates reads the optional lat/lng query parameters, defaulting to Minsk.
+func parseCoordinates(query url.Values) (lat, lng float64, err error) {
 	lat, lng = defaultLat, defaultLng
 	if query.Has("lat") || query.Has("lng") {
 		var errLat, errLng error
 		lat, errLat = strconv.ParseFloat(query.Get("lat"), 64)
 		lng, errLng = strconv.ParseFloat(query.Get("lng"), 64)
 		if errLat != nil || errLng != nil || lat < -90 || lat > 90 || lng < -180 || lng > 180 {
-			writeError(w, http.StatusBadRequest, "lat and lng must be coordinates in degrees")
-			return 0, 0, false
+			return 0, 0, errors.New("lat and lng must be coordinates in degrees")
 		}
+	}
+	return lat, lng, nil
+}
+
+// weatherParams reads the optional lat/lng, defaulting to Minsk. It writes the error response and
+// returns false when they are invalid or weather is not configured.
+func (s *server) weatherParams(w http.ResponseWriter, r *http.Request) (lat, lng float64, ok bool) {
+	lat, lng, err := parseCoordinates(r.URL.Query())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return 0, 0, false
 	}
 
 	if s.weather == nil {
@@ -606,6 +663,8 @@ func newWeatherLocation(station weatherStation, distance float64) weatherLocatio
 		ID:         station.ID,
 		Name:       station.Name,
 		Country:    station.Country,
+		Lat:        station.Lat,
+		Lng:        station.Lng,
 		DistanceKm: math.Round(distance*10) / 10,
 	}
 }

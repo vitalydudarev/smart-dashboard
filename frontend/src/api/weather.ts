@@ -7,6 +7,8 @@ export interface WeatherLocation {
   name: string
   /** Country code, e.g. BY. */
   country: string
+  lat: number
+  lng: number
   /** Distance from the requested coordinates. */
   distanceKm: number
 }
@@ -84,6 +86,29 @@ export function fetchStationDetailedForecast(id: number, signal?: AbortSignal): 
 /** One station's 2-day forecast in hourly steps. Never cached. Rejects with a 404 HttpError when the station has none. */
 export function fetchStationTwoDayForecast(id: number, signal?: AbortSignal): Promise<StationForecast> {
   return getJson(`/api/weather/stations/${id}/forecast/2-days`, {}, signal)
+}
+
+export type SunStatus = 'normal' | 'polar-day' | 'polar-night'
+
+export interface SunTimes {
+  /** The calendar date the times are for, as YYYY-MM-DD. */
+  date: string
+  /** Sunrise as an ISO 8601 instant; null on a polar day or night. */
+  sunrise: string | null
+  /** Sunset as an ISO 8601 instant; null on a polar day or night. */
+  sunset: string | null
+  status: SunStatus
+  /** Length of daylight in seconds; null on a polar day or night. */
+  daylightSeconds: number | null
+  source: RateSource
+}
+
+/**
+ * Sunrise and sunset at the coordinates on the given YYYY-MM-DD date (today when left out).
+ * Without coordinates the backend calculates them for Minsk.
+ */
+export function fetchSunTimes(coords: Coordinates | null, date?: string, signal?: AbortSignal): Promise<SunTimes> {
+  return getJson('/api/weather/sun', { ...coordsParams(coords), ...(date ? { date } : {}) }, signal)
 }
 
 /** The latest radar map or satellite image. */

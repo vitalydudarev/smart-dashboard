@@ -174,8 +174,8 @@ func TestWeatherFromNearestStation(t *testing.T) {
 	if code := get(t, handler, "/api/weather?lat=53.9&lng=27.56", &got); code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", code)
 	}
-	if got.Location.ID != 26850 || got.Location.Name != "Минск" || got.Location.Country != "BY" {
-		t.Errorf("location = %+v, want Minsk", got.Location)
+	if got.Location.ID != 26850 || got.Location.Name != "Минск" || got.Location.Country != "BY" || got.Location.Lat != 53.93 || got.Location.Lng != 27.63 {
+		t.Errorf("location = %+v, want Minsk at 53.93, 27.63", got.Location)
 	}
 	if got.Temperature != 3.8 || got.Humidity == nil || *got.Humidity != 71 || got.Condition != "Дождь" {
 		t.Errorf("temperature = %v, humidity = %v, condition = %q", got.Temperature, got.Humidity, got.Condition)
