@@ -11,7 +11,9 @@
   // Keeps the chart usable in a panel that is shorter than its natural height.
   min-height: 220px;
 
-  svg {
+  // Direct child only: a plain `svg` selector would also absolutely-position the weather icon
+  // inside the tooltip, pinning it to the tooltip's top-left corner.
+  > svg {
     // The SVG fills the plot without feeding its height back into the panel's layout.
     position: absolute;
     top: 0;
@@ -81,6 +83,12 @@
 
   &--temp {
     fill: var(--app-chart-temp);
+  }
+
+  &--now {
+    fill: var(--app-surface);
+    stroke: var(--app-chart-temp);
+    stroke-width: 2;
   }
 }
 
