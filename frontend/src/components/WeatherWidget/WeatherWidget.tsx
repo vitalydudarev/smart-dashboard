@@ -153,23 +153,21 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
             <li key={day.date} className="weather-widget-forecast-day">
               <span className="weather-widget-forecast-when">
                 <time dateTime={day.date}>{formatWeekdayDate(day.date)}</time>
-                <span className="weather-widget-forecast-description">
+                <span
+                  className="weather-widget-forecast-description"
+                  title={day.description || undefined}
+                >
                   <WeatherConditionIcon condition={day.description} />
-                  {day.description || '—'}
+                  <span className="weather-widget-condition-name">{day.description || '—'}</span>
                 </span>
               </span>
               <span className="weather-widget-forecast-temps">
                 <span className="app-visually-hidden">Temperature </span>
-                {day.records.map((record, index) => {
+                {day.records.map((record) => {
                   const period = temperaturePeriod(record.date)
                   const label = period === 'night' ? 'Night' : 'Day'
                   return (
                     <Fragment key={record.date}>
-                      {index > 0 && (
-                        <span className="weather-widget-forecast-temp-sep" aria-hidden="true">
-                          /
-                        </span>
-                      )}
                       <span
                         className={`weather-widget-forecast-temp weather-widget-forecast-temp--${period}`}
                         title={`${label} temperature`}

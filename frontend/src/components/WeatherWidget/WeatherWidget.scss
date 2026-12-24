@@ -300,6 +300,7 @@
 
   time {
     font-weight: 500;
+    white-space: nowrap;
   }
 }
 
@@ -307,13 +308,19 @@
   display: inline-flex;
   align-items: center;
   gap: var(--app-space-1);
+  min-width: 0;
   color: var(--app-fg-muted);
   font-size: var(--app-text-sm);
 }
 
+// Night above day in a narrow right column, so the condition column keeps the freed width and
+// even its longest word fits instead of overflowing onto the temperatures. The condition name
+// truncates (.weather-widget-condition-name) if a phrase is still too long for the column.
 .weather-widget-forecast-temps {
-  display: inline-flex;
-  align-items: baseline;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
   gap: var(--app-space-1);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -332,8 +339,4 @@
   &--day {
     color: var(--app-weather-day);
   }
-}
-
-.weather-widget-forecast-temp-sep {
-  color: var(--app-fg-subtle);
 }
