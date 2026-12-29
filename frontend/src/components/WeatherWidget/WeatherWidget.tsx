@@ -3,7 +3,6 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { HttpError } from '../../api/rates.ts'
 import {
-  type Coordinates,
   type StationForecast,
   type SunTimes,
   fetchStationForecast,
@@ -17,6 +16,7 @@ import {
   formatWeekdayDate,
   todayIso,
 } from '../../utils/format.ts'
+import { currentPosition } from '../../utils/geolocation.ts'
 import WeatherConditionIcon from '../../weather/WeatherConditionIcon.tsx'
 import { forecastDays, temperaturePeriod } from '../../weather/forecastDays.ts'
 import { WEATHER_REFRESH_MS } from '../../weather/refresh.ts'
@@ -36,20 +36,21 @@ type SunTimesState =
 
 const temperature = (celsius: number | null) => (celsius != null ? formatTemperature(celsius) : '—')
 
-/** Today's sunrise and sunset at the shown station, refreshed every 10 minutes. */
-function WidgetSunTimes({ coords }: { coords: Coordinates | null }) {
+/**
+ * Today's sunrise and sunset at the viewer's current location — the same coordinates the weather page's
+ * panel uses (Minsk when the location is unavailable) — refreshed every 10 minutes.
+ */
+function WidgetSunTimes() {
   const [state, setState] = useState<SunTimesState>({ status: 'loading' })
-  const lat = coords?.lat
-  const lng = coords?.lng
 
   useEffect(() => {
-    if (lat == null || lng == null) return
     let controller: AbortController | undefined
     const load = () => {
       controller?.abort()
       const current = new AbortController()
       controller = current
-      fetchSunTimes({ lat, lng }, todayIso(), current.signal)
+      currentPosition()
+        .then((coords) => fetchSunTimes(coords, todayIso(), current.signal))
         .then((sun) => {
           if (!current.signal.aborted) setState({ status: 'loaded', sun })
         })
@@ -66,7 +67,7 @@ function WidgetSunTimes({ coords }: { coords: Coordinates | null }) {
       window.clearInterval(timer)
       controller?.abort()
     }
-  }, [lat, lng])
+  }, [])
 
   const sun = state.status === 'loaded' ? state.sun : null
   const polarMessage =
@@ -193,10 +194,10 @@ function WidgetForecast({ stationId, id }: { stationId: number; id: string }) {
 }
 
 /**
- * Current temperature, conditions and today's sunrise and sunset at the station starred on the weather page,
- * or else the Belhydromet station nearest the viewer (also the fallback while the starred one has no observation),
- * refreshed every 10 minutes; opens the page with the weather at other stations. The button along the bottom
- * drops down the station's forecast.
+ * Current temperature and conditions at the station starred on the weather page, or else the Belhydromet
+ * station nearest the viewer (also the fallback while the starred one has no observation), and today's
+ * sunrise and sunset at the viewer's current location, refreshed every 10 minutes; opens the page with the
+ * weather at other stations. The button along the bottom drops down the station's forecast.
  */
 function WeatherWidget() {
   const state = useShownWeather()
@@ -258,7 +259,7 @@ function WeatherWidget() {
             </span>
           </span>
         </span>
-        <WidgetSunTimes coords={weather ? weather.location : null} />
+        <WidgetSunTimes />
       </Link>
       <div className="weather-widget-footer">
         {weather ? (

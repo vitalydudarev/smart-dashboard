@@ -83,7 +83,8 @@ Weather comes from Belhydromet's station list (cached for a day) and the latest 
 nearest station. When a station fails or reports no temperature, the next nearest is tried, up to five;
 if none answers the API returns `502` and the widget shows `—` with a warning. The widget asks the
 browser for the viewer's location (falling back to Minsk) and refreshes every 10 minutes; under the
-temperature it shows today's sunrise and sunset for the station it shows. Clicking it
+temperature it shows today's sunrise and sunset at the viewer's current location (Minsk when the
+location is unavailable), as on the weather page. Clicking it
 opens `/weather`, which lists every station nearest first, with a search box; each row loads its
 weather when it scrolls into view. The weather page and widget refresh their data every 10 minutes.
 Observations are cached for 5 minutes. The forecast for the selected
